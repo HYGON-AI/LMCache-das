@@ -15,6 +15,17 @@
 
 """HCU adaptation patches for LMCache v0.5.6."""
 
-from ._version import __version__, __version_tuple__
+from ._version import __version__, __version_tuple__  # noqa: F401
 
-__all__ = ["__version__", "__version_tuple__"]
+LMCACHE_UPSTREAM_TAG = "v0.5.6"
+LMCACHE_HCU_PATCHED = False
+
+
+def apply_runtime_patches() -> None:
+    if LMCACHE_HCU_PATCHED:
+        return
+
+    # No runtime patches are currently registered.
+
+
+apply_runtime_patches()
