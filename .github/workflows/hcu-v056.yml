@@ -123,7 +123,8 @@ jobs:
       matrix:
         include:
           - {suite: unit, cards: 1, runner: hygon-bw1100-1card}
-          - {suite: qwen, cards: 2, runner: hygon-bw1100-2card}
+          - {suite: qwen-cpu, cards: 2, runner: hygon-bw1100-2card}
+          - {suite: qwen-disk, cards: 2, runner: hygon-bw1100-2card}
     runs-on: ${{ matrix.runner }}
     container:
       image: ${{ needs.config.outputs.image }}

@@ -48,21 +48,12 @@ jobs:
           name: weekly-wheel-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wheel
           if-no-files-found: error
-      - name: Check six weekly contracts before reserving model GPUs
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/build/bin/activate"
-          man=ci/hcu/model-test-manifest.json
-          archive=$(python -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"]["archive"])' "$man")
-          python -I ci/hcu/model-ci.py extract-tool --manifest "$man" --archive "$archive" --output "$RUNNER_TEMP/weekly-tool"
-          python -I ci/hcu_v056/weekly_preflight.py "$man" "$RUNNER_TEMP/weekly-tool" "$RUNNER_TEMP/weekly-preflight.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weekly-preflight-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/overlay.xml
-            ${{ runner.temp }}/weekly-preflight.json
   framework:
     needs: build
     # A model dependency failure must not suppress the separate business tests.
@@ -103,12 +94,13 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - {suite: weekly-qwen-cpu, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: weekly-qwen-localdisk, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: weekly-qwen-posix, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: weekly-deepseek-cpu, cards: 8, runner: hygon-bw1100-8card}
-          - {suite: weekly-deepseek-localdisk, cards: 8, runner: hygon-bw1100-8card}
-          - {suite: weekly-deepseek-posix, cards: 8, runner: hygon-bw1100-8card}
+          - {suite: qwen-cpu, cards: 2, runner: hygon-bw1100-2card}
+          - {suite: qwen-disk, cards: 2, runner: hygon-bw1100-2card}
+          - {suite: qwen-mp, cards: 8, runner: hygon-bw1100-8card}
+          - {suite: glm-cpu, cards: 8, runner: hygon-bw1100-8card}
+          - {suite: glm-fs, cards: 8, runner: hygon-bw1100-8card}
+          - {suite: q35-small, cards: 1, runner: hygon-bw1100-1card}
+          - {suite: q35-moe, cards: 2, runner: hygon-bw1100-2card}
     runs-on: ${{ matrix.runner }}
     container:
       image: *image

@@ -10,7 +10,7 @@ revision() { git -c safe.directory="$1" -C "$1" rev-parse HEAD; }
 [[ "$(revision "$root/controller")" == "$CONTROLLER_SHA" ]]
 [[ "$(revision "$root/candidate")" == "$TEST_SHA" ]]
 case "${HCU_SUITE:?}:${TEST_TP:?}" in
-    unit:1|qwen:2|weekly-qwen-cpu:2|weekly-qwen-localdisk:2|weekly-qwen-posix:2|weekly-deepseek-cpu:8|weekly-deepseek-localdisk:8|weekly-deepseek-posix:8) ;;
+    unit:1|qwen-cpu:2|qwen-disk:2|qwen-mp:8|glm-cpu:8|glm-fs:8|q35-small:1|q35-moe:2) ;;
     *) echo "::error::Invalid HCU suite/TP combination"; exit 1 ;;
 esac
 printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$TEST_SHA" > "$out/revisions.txt"
@@ -18,10 +18,6 @@ printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$T
 # Sanity checks only; the runner group and pod security/isolation are enforced
 # by the platform outside the workflow, before *any* PR runs.
 bash "$ci/check-pod.sh"
-if [[ "$HCU_SUITE" == qwen ]]; then
-    QWEN_MODEL="$(realpath -e -- "$QWEN_MODEL")"
-    [[ ( "$QWEN_MODEL" == /public/* || "$QWEN_MODEL" == /public4/* ) && -f "$QWEN_MODEL/config.json" ]] || { echo "::error::Invalid read-only Qwen3-8B model path"; exit 1; }
-fi
 python3 -m venv --system-site-packages "$RUNNER_TEMP/lmcache-venv"
 source "$RUNNER_TEMP/lmcache-venv/bin/activate"
 export PIP_NO_INDEX=1
@@ -51,19 +47,13 @@ if [[ "$HCU_SUITE" == unit ]]; then
     LMCACHEPATH="$(python -I "$ci/upstream.py" /ci_public/lmcache-das/assets/upstream/lmcache-0.5.6-3e11e108.tar.gz "$RUNNER_TEMP/upstream-fixtures")"
     export LMCACHEPATH
     python -I "$ci/regression.py" "$root/candidate" "$root/controller" "$RUNNER_TEMP" "$out"
-elif [[ "$HCU_SUITE" == qwen ]]; then
-    python -I -m pytest -q --import-mode=importlib "$ci/test_qwen_mp.py" --junitxml="$out/qwen-mp.xml"
-    python -I "$ci/report.py" "$out/qwen-mp.xml" --require test_qwen_mp_cache_reuse
 else
-    legacy="$root/controller/ci/hcu"
-    tool="$RUNNER_TEMP/weekly-tool"
-    manifest="$legacy/model-test-manifest.json"
-    archive="$(python -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"]["archive"])' "$manifest")"
-    python -I "$legacy/model-ci.py" extract-tool --manifest "$manifest" --archive "$archive" --output "$tool"
-    # These must be private writable volumes, not shared model/dataset mounts.
-    for path in /sandbox /local_disk; do
-        mountpoint -q "$path" && [[ -w "$path" ]] || { echo "Missing private writable mount: $path"; exit 1; }
-    done
-    python -I "$legacy/model-ci.py" run --manifest "$manifest" --tool "$tool" \
-        --profile "$HCU_SUITE" --runner "${RUNNER_NAME:-isolated-trial}" --repeat 1 --output "$out"
+    case "$HCU_SUITE" in
+        qwen-*) export MODEL_PATH="${QWEN_MODEL:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B}" ;;
+        glm-*) export MODEL_PATH="${GLM_MODEL:-/mnt/data/llm-models/GLM-5.1-Channel-INT4-w4a8}" ;;
+        q35-small) export MODEL_PATH="${Q35_SMALL_MODEL:-/mnt/data/llm-models/Qwen3.5-0.8B/Qwen3.5-0.8B}" ;;
+        q35-moe) export MODEL_PATH="${Q35_MOE_MODEL:-/public/opendas/DL_DATA/llm-models/qwen3.5/Qwen3.5-35B-A3B}" ;;
+    esac
+    python -I -m pytest -q --import-mode=importlib "$ci/doc_models.py" --junitxml="$out/model.xml"
+    python -I "$ci/report.py" "$out/model.xml" --require test_documented_model
 fi

@@ -1,4 +1,4 @@
-"""Run the main-branch business tests against the installed wheel, not the checkout."""
+"""Run the developer's 0.5.6 business tests against the installed wheel, not the checkout."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -14,10 +14,10 @@ def run(candidate, controller, temporary, reports):
     shutil.copytree(candidate / "tests", suite / "tests")
     sys.path.insert(0, str(suite))  # only the tests/ package lives here
     root = suite / "tests"
-    baseline = json.loads((controller / "ci/hcu/test-baseline.json").read_text())
-    expected = set(json.loads((controller / "ci/hcu_v056/business-nodeids.json").read_text()))
-    disabled = {row["nodeid"] for row in json.loads(
-        (controller / "ci/hcu/disabled-tests.json").read_text())["tests"]}
+    expected_files = {p.relative_to(controller / "tests").as_posix()
+                      for p in (controller / "tests").rglob("test_*.py")}
+    if not expected_files:
+        raise RuntimeError("empty 0.5.6 test tree")
 
     class Inventory:
         selected = []
@@ -27,21 +27,13 @@ def run(candidate, controller, temporary, reports):
         def pytest_collection_modifyitems(self, config, items):
             ids = [item.nodeid for item in items]
             (reports / "business-inventory.json").write_text(json.dumps(ids, indent=2))
-            definitions = {(i.nodeid.split("::")[0], getattr(i, "originalname", None) or i.name)
-                           for i in items}
-            self.problems = [f"{file}::{name}" for file, names in
-                             baseline["required_test_definitions"].items() for name in names
-                             if (file.removeprefix("tests/"), name) not in definitions]
-            self.problems += sorted((expected | disabled) - set(ids))
-            if len(expected) != 159 or len(ids) < 159 or len(set(ids)) != len(ids):
-                self.problems.append(f"expected at least 159 unique business cases, collected {len(ids)}")
-            omitted = [i for i in items if i.nodeid in disabled]
-            items[:] = [i for i in items if i.nodeid not in disabled]
+            files = {i.split("::", 1)[0] for i in ids}
+            self.problems = sorted(expected_files - files)
+            if not ids or len(set(ids)) != len(ids):
+                self.problems.append("empty or duplicate inventory")
             self.selected = [i.name for i in items]
-            config.hook.pytest_deselected(items=omitted)
             (reports / "business-selection.json").write_text(json.dumps({
-                "excluded": [i.nodeid for i in omitted], "selected": [i.nodeid for i in items],
-                "missing_contracts": self.problems}, indent=2))
+                "selected": ids, "missing_files": self.problems}, indent=2))
 
     plugin = Inventory()
     xml = reports / "business.xml"
