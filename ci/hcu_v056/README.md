@@ -7,9 +7,9 @@
 | 审批 / 汇总 | `hygon-cpu` | 不检出或运行 PR 代码。审批同时核对当前标签、PR 状态、打标事件的 base/head 和 GitHub 测试合并提交的两个父 SHA。 |
 | 构建 | `hygon-build` | 在固定镜像中为获批合并提交构建一次 overlay wheel；在源码目录外安装、自测，保存 SHA256、源 SHA 和 JUnit。 |
 | HCU 单测 | `hygon-bw1100-1card` | 只分配 1 卡，检查 HIP 计算、MP connector 和 PR 自带 pytest，不启动模型。 |
-| Qwen 模型 | `hygon-bw1100-2card` | Qwen3-8B、TP=2；取与单测相同的 PR wheel 和固定上游包。只测缓存复用，不测精度。 |
+| Qwen 模型 | `hygon-bw1100-2card` | In-process TP2，分别使用 CPU 和 LocalDisk 配置。 |
 
-模型使用本地 Qwen3-8B：冷请求后只重启 vLLM，再发相同请求，检查外部 LMCache 命中计数确有增加。单纯服务启动、HTTP 200 或本地 prefix cache 命中都不能代替此项。初始分支没有业务 pytest，补丁任务表也为空；CLI 自测不是生产补丁已生效的证明。无发布、nightly 或自动重试。
+模型使用开发文档第 241 版指令。单节点用例检查服务注册和两次真实推理；不能把 HTTP 成功当作磁盘命中或精度达标。
 
 ## 上线前
 
@@ -28,8 +28,6 @@ Qwen 默认只读目录是 `/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B`�
 
 ## 业务回归与 weekly
 
-业务测试来自 main 的 `39ee5c23`，以前的 159 个参数化 node ID 列在 `business-nodeids.json`。要求全部收集，只排除历史批准的 4 个精确 ID，其余全部实际运行；允许新增测试，不允许少收集、跳过或用 smoke 代替。单独产出 `business-inventory.json`、`business-selection.json` 和 `business.xml`；收集错误同样使 CI 失败。
+单测使用开发版本分支自己的 `tests/`，复用固定 0.5.6 源码的 fixtures，不沿用 0.4.2 的 159 项基线、禁用清单或旧测试文件。记录收集清单、实际 JUnit，拒绝空套件和未执行的测试。
 
-Weekly 单独使用 `weekly-hcu-v056.yml`，不监听 PR。仅在受保护的 `v0.5.6_dev` 上手动运行；定时或手动入口需在默认分支注册，定时始终检出版本分支并将解析到的 SHA 固定给全部 job。只允许受信 workflow 使用相应 ARC 池。六组测试沿用 main 的工作量：Qwen3-8B（2 卡）、DeepSeek-R1-W4A8（8 卡），各自测 CPU、LocalDisk、POSIX；每组测长文与 CMMLU，磁盘两组另测 OpenCompass（HumanEval、GSM8K）。不使用双卡 MP smoke 代替精度测试。
-
-构建池需要只读的固定工具包；单卡池需要上游 fixtures 包；weekly 模型池还需要按 `ci/hcu/model-test-manifest.json` 的容器路径只读挂载相应模型、评测数据和审核过的 OpenCompass 环境，提供独占的 `/sandbox`、大盘 `/local_disk` 及评测依赖。预检失败会列出每个场景缺少什么，不启动模型。只有单测与预检均通过才调度模型池。
+PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B MP TP8、GLM-5.1 INT4 MP TP8（CPU、CPU+FS）、Qwen3.5-0.8B MP TP1 和 35B-A3B MP TP2。磁盘用例需要独占的大盘挂载 /local_disk；服务只绑定容器内回环。模型按文档启动并做请求检查，不执行旧 OpenCompass/CMMLU 场景。DeepSeek INT8 MP TP16 使用 deepseek-tp16.sh，在两个各有 8 张 HCU 且可互通的隔离节点分别指定 rank；未接双节点调度，单节点 weekly 不能代表它通过。
