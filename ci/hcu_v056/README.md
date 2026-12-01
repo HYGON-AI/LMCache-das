@@ -35,3 +35,16 @@ Weekly 也可用 `LMCACHE_V056_GLM_MODEL`、`LMCACHE_V056_Q35_SMALL_MODEL` 和 `
 单测使用开发版本分支自己的 `tests/`，复用固定 0.5.6 源码的 fixtures，不沿用 0.4.2 的 159 项基线、禁用清单或旧测试文件。记录收集清单、实际 JUnit，拒绝空套件和未执行的测试。
 
 PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B MP TP8、GLM-5.1 INT4 MP TP8（CPU、CPU+FS）、Qwen3.5-0.8B MP TP1 和 35B-A3B MP TP2。磁盘用例需要独占的大盘挂载 /local_disk；服务只绑定容器内回环。模型按文档启动并做请求检查，不执行旧 OpenCompass/CMMLU 场景。DeepSeek INT8 MP TP16 使用 deepseek-tp16.sh，在两个各有 8 张 HCU 且可互通的隔离节点分别指定 rank；未接双节点调度，单节点 weekly 不能代表它通过。
+
+### 2026-12-01 节点实测记录（非 GitHub Actions 结果）
+
+测例版本 `b160eb9`。业务单测 83/83 通过且无跳过。下面每个推理通过的配置均有独立 JUnit、两次真实请求及退出码 0；命中率是两次请求的汇总指标，不是精度指标。
+
+| 模型配置 | 实测结果 |
+| --- | --- |
+| Qwen3-8B TP2，In-process CPU / LocalDisk | 两个配置都通过推理；重复请求的 LMCache 命中 token 都是 0。 |
+| Qwen3-8B TP8，MP | 推理通过；vLLM 本地前缀命中率 48.4%，外部前缀命中率 0%。 |
+| GLM-5.1 INT4 TP8，MP CPU | 推理通过；重复请求从 LMCache 取回 1,280 个 token。 |
+| GLM-5.1 INT4 TP8，MP CPU+FS | 推理通过；观察到约 75 MiB 落盘。重复请求命中 5 个 L1 块、0 个 L2 块，未验证从磁盘读取。 |
+| Qwen3.5-0.8B TP1 / 35B-A3B TP2，MP | 单卡环境准备期间为 CI 让卡，未产生模型 JUnit；双卡未执行。两项均待验证。 |
+| DeepSeek-R1 INT8 TP16，MP | 未进行双机验证。 |
