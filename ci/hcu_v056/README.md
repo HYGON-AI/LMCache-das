@@ -9,11 +9,15 @@
 | HCU 单测 | `hygon-bw1100-1card` | 只分配 1 卡，检查 HIP 计算、MP connector 和 PR 自带 pytest，不启动模型。 |
 | Qwen 模型 | `hygon-bw1100-2card` | In-process TP2，分别使用 CPU 和 LocalDisk 配置。 |
 
+PR 和 weekly 按同一个卡数规则生成 runner label：默认前缀 `hygon-bw1100` 加 `-1card`、`-2card` 或 `-8card`。例如 Qwen3.5-0.8B 分配 1 卡，35B-A3B 分配 2 卡，GLM-5.1 INT4 分配 8 卡。编译不占卡，继续使用 `hygon-build`，审批/汇总用 `hygon-cpu`。默认无需设置变量；平台更换到已批准、兼容且隔离的同规格池时，管理员可设置仓库 Actions 变量 `LMCACHE_V056_HCU_POOL_PREFIX`（只填前缀，不带卡数）。PR 的 `runci` 是审批标签，与 runner label 无关。
+
 模型使用开发文档第 241 版指令。单节点用例检查服务注册和两次真实推理；不能把 HTTP 成功当作磁盘命中或精度达标。
 
 ## 上线前
 
 Qwen 默认只读目录是 `/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B`；平台挂载路径不同时才需设置 `LMCACHE_V056_QWEN_MODEL` 覆盖。
+
+Weekly 也可用 `LMCACHE_V056_GLM_MODEL`、`LMCACHE_V056_Q35_SMALL_MODEL` 和 `LMCACHE_V056_Q35_MOE_MODEL` 指定 Pod 内已经挂载的只读模型绝对路径。这些变量只选目录，不会创建挂载或下载权重。
 
 1. 将受信的可复用工作流 `.github/workflows/hcu-v056.yml` 及 `ci/hcu_v056/` 合入 **`v0.5.6_dev`**。将本分支的薄入口 `.github/workflows/pr-test-hcu-v056.yml` 单独审查、同步至受保护的**默认分支 main**；它只匹配 `v0.5.6_dev`。仅推送提案分支不会启用此入口。参考 [GitHub 的 pull_request_target 事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)。
 2. 固定镜像 `42.228.13.241:5000/hcu/base_env/vllm:0.28.1-ubuntu22.04-dtk2610-py3.12-sf_b075-20261114-1013@sha256:dddc90925d5562c930ee875b526ff51b39ac1c4a41e7374b85d70ec1d7b7bc7c` 自带匹配的 vLLM、HIP PyTorch 和已编译的 LMCache。由 kubelet/CRI 拉取，不在 job 内启动 Docker；若需要认证，使用平台预配的 imagePullSecrets。模型目录使用只读挂载。

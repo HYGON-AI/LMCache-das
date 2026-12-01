@@ -122,10 +122,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: unit, cards: 1, runner: hygon-bw1100-1card}
-          - {suite: qwen-cpu, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: qwen-disk, cards: 2, runner: hygon-bw1100-2card}
-    runs-on: ${{ matrix.runner }}
+          - {suite: unit, cards: 1}
+          - {suite: qwen-cpu, cards: 2}
+          - {suite: qwen-disk, cards: 2}
+    runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-${{ matrix.cards }}card
     container:
       image: ${{ needs.config.outputs.image }}
     timeout-minutes: 100

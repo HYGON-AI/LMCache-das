@@ -58,7 +58,7 @@ jobs:
     needs: build
     # A model dependency failure must not suppress the separate business tests.
     if: ${{ !cancelled() && needs.build.outputs.wheel != '' && needs.build.outputs.sha != '' }}
-    runs-on: hygon-bw1100-1card
+    runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-1card
     timeout-minutes: 90
     container:
       image: *image
@@ -94,20 +94,24 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - {suite: qwen-cpu, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: qwen-disk, cards: 2, runner: hygon-bw1100-2card}
-          - {suite: qwen-mp, cards: 8, runner: hygon-bw1100-8card}
-          - {suite: glm-cpu, cards: 8, runner: hygon-bw1100-8card}
-          - {suite: glm-fs, cards: 8, runner: hygon-bw1100-8card}
-          - {suite: q35-small, cards: 1, runner: hygon-bw1100-1card}
-          - {suite: q35-moe, cards: 2, runner: hygon-bw1100-2card}
-    runs-on: ${{ matrix.runner }}
+          - {suite: qwen-cpu, cards: 2}
+          - {suite: qwen-disk, cards: 2}
+          - {suite: qwen-mp, cards: 8}
+          - {suite: glm-cpu, cards: 8}
+          - {suite: glm-fs, cards: 8}
+          - {suite: q35-small, cards: 1}
+          - {suite: q35-moe, cards: 2}
+    runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-${{ matrix.cards }}card
     container:
       image: *image
     timeout-minutes: 360
     env:
       HCU_SUITE: ${{ matrix.suite }}
       TEST_TP: ${{ matrix.cards }}
+      QWEN_MODEL: ${{ vars.LMCACHE_V056_QWEN_MODEL }}
+      GLM_MODEL: ${{ vars.LMCACHE_V056_GLM_MODEL }}
+      Q35_SMALL_MODEL: ${{ vars.LMCACHE_V056_Q35_SMALL_MODEL }}
+      Q35_MOE_MODEL: ${{ vars.LMCACHE_V056_Q35_MOE_MODEL }}
       CONTROLLER_SHA: ${{ needs.build.outputs.sha }}
       HEAD_SHA: ${{ needs.build.outputs.sha }}
       TEST_SHA: ${{ needs.build.outputs.sha }}
