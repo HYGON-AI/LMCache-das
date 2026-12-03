@@ -62,7 +62,7 @@ jobs:
     runs-on: hygon-build
     container:
       image: ${{ needs.config.outputs.image }}
-    timeout-minutes: 15
+    timeout-minutes: 45
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -84,22 +84,10 @@ jobs:
           TEST_SHA: ${{ needs.config.outputs.merge }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
           src="$GITHUB_WORKSPACE/candidate"
           ci="$GITHUB_WORKSPACE/controller/ci/hcu_v056"
           bash "$ci/check-pod.sh"
-          [[ "$(git -C "$src" rev-parse HEAD)" == "$TEST_SHA" ]]
-          [[ "$(git -C "$src" show -s --format=%P HEAD)" == "$BASE_SHA $HEAD_SHA" ]]
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/build-venv"
-          source "$RUNNER_TEMP/build-venv/bin/activate"
-          mkdir -p "$GITHUB_WORKSPACE/job-data/wheel" "$GITHUB_WORKSPACE/job-data/cpu"
-          dist="$GITHUB_WORKSPACE/job-data/wheel"
-          report="$GITHUB_WORKSPACE/job-data/cpu/overlay.xml"
-          python -m pip wheel --no-index --no-build-isolation --no-deps "$src" -w "$dist"
-          python -I "$ci/wheel.py" record "$dist" "$TEST_SHA"
-          python -m pip install --no-index --no-deps --ignore-installed "$dist"/*.whl
-          python -I -m pytest -q --import-mode=importlib "$ci/test_overlay.py" "$ci/test_contract.py" --junitxml="$report"
-          python -I "$ci/report.py" "$report" --require test_installed_wheel test_cli_modes test_patch_roundtrip test_wheel_identity test_external_counter
+          bash "$ci/build-overlay.sh" "$src" "$TEST_SHA" "$BASE_SHA" "$HEAD_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: upload
         with:

@@ -36,7 +36,7 @@ Weekly 也可用 `LMCACHE_V056_GLM_MODEL`、`LMCACHE_V056_Q35_SMALL_MODEL` 和 `
 
 单测使用开发版本分支自己的 `tests/`，复用固定 0.5.6 源码的 fixtures，不沿用 0.4.2 的 159 项基线、禁用清单或旧测试文件。记录收集清单、实际 JUnit，拒绝空套件和未执行的测试。
 
-PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B MP TP8、GLM-5.1 INT4 MP TP8（CPU、CPU+FS）、Qwen3.5-0.8B MP TP1 和 35B-A3B MP TP2。磁盘用例需要独占的大盘挂载 /local_disk；服务只绑定容器内回环。模型按文档启动并做请求检查，不执行旧 OpenCompass/CMMLU 场景。DeepSeek INT8 MP TP16 使用 deepseek-tp16.sh，在两个各有 8 张 HCU 且可互通的隔离节点分别指定 rank；未接双节点调度，单节点 weekly 不能代表它通过。
+PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B MP TP8、GLM-5.1 INT4 MP TP8（CPU、CPU+FS）、Qwen3.5-0.8B MP TP1 和 35B-A3B MP TP2。磁盘用例优先在 /local_disk 创建私有临时目录；若不可用，可使用 RUNNER_TEMP 所在的独立可写 ext4/xfs 挂载（至少 10 GiB 空闲，不回退到容器根层、tmpfs 或 NFS）。服务只绑定容器内回环。模型按文档启动并做请求检查，不执行旧 OpenCompass/CMMLU 场景。DeepSeek INT8 MP TP16 使用 deepseek-tp16.sh，在两个各有 8 张 HCU 且可互通的隔离节点分别指定 rank；未接双节点调度，单节点 weekly 不能代表它通过。
 
 ### 2026-12-01 节点实测记录（非 GitHub Actions 结果）
 

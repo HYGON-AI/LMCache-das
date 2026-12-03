@@ -3,12 +3,16 @@ set -euo pipefail
 cd "${RUNNER_TEMP:?}"
 root="${GITHUB_WORKSPACE:?}"
 ci="$root/controller/ci/hcu_v056"
+case "${1:-candidate}" in
+    controller|candidate) src="$root/${1:-candidate}" ;;
+    *) exit 2 ;;
+esac
 out="$root/job-data/reports"
 mkdir -p "$out"
 export CI_REPORT_DIR="$out"
 revision() { git -c safe.directory="$1" -C "$1" rev-parse HEAD; }
 [[ "$(revision "$root/controller")" == "$CONTROLLER_SHA" ]]
-[[ "$(revision "$root/candidate")" == "$TEST_SHA" ]]
+[[ "$(revision "$src")" == "$TEST_SHA" ]]
 case "${HCU_SUITE:?}:${TEST_TP:?}" in
     unit:1|qwen-cpu:2|qwen-disk:2|qwen-mp:8|glm-cpu:8|glm-fs:8|q35-small:1|q35-moe:2) ;;
     *) echo "::error::Invalid HCU suite/TP combination"; exit 1 ;;
@@ -16,6 +20,11 @@ esac
 printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$TEST_SHA" > "$out/revisions.txt"
 
 # The PR workflow performs its pod preflight before invoking this shared step.
+# Job shells are non-login shells. The pinned DTK image's env script selects
+# the installed driver (or its bundled SMI libraries) before importing torch.
+set +u
+source /opt/dtk/env.sh
+set -u
 python3 -m venv --system-site-packages "$RUNNER_TEMP/lmcache-venv"
 source "$RUNNER_TEMP/lmcache-venv/bin/activate"
 export PIP_NO_INDEX=1
@@ -44,7 +53,7 @@ if [[ "$HCU_SUITE" == unit ]]; then
     # Only use the exact source archive for its test fixtures. Never rebuild lmcache.
     LMCACHEPATH="$(python -I "$ci/upstream.py" /ci_public/lmcache-das/assets/upstream/lmcache-0.5.6-3e11e108.tar.gz "$RUNNER_TEMP/upstream-fixtures")"
     export LMCACHEPATH
-    python -I "$ci/regression.py" "$root/candidate" "$root/controller" "$RUNNER_TEMP" "$out"
+    python -I "$ci/regression.py" "$src" "$root/controller" "$RUNNER_TEMP" "$out"
 else
     case "$HCU_SUITE" in
         qwen-*) export MODEL_PATH="${QWEN_MODEL:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B}" ;;
