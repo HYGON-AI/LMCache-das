@@ -2,6 +2,8 @@
 import contextlib
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -25,6 +27,22 @@ CASES = {
 }
 
 
+def disk_parent():
+    # A bind mount from the same filesystem is not detected by os.path.ismount.
+    # ARC may instead allocate a separate local work volume below RUNNER_TEMP.
+    for candidate in ("/local_disk", os.environ.get("RUNNER_TEMP")):
+        if not candidate or not Path(candidate).is_dir():
+            continue
+        path = Path(candidate).resolve()
+        fs = subprocess.run(["findmnt", "-J", "-T", str(path), "-o", "TARGET,FSTYPE"],
+                            capture_output=True, text=True, check=True)
+        volume = json.loads(fs.stdout)["filesystems"][0]
+        if (volume["target"] != "/" and volume["fstype"] in {"xfs", "ext4"}
+                and shutil.disk_usage(path).free >= 10 * 1024**3):
+            return path
+    pytest.fail("disk case requires a non-root ext4/xfs volume with 10 GiB free at /local_disk or RUNNER_TEMP")
+
+
 def test_documented_model():
     case = os.environ["HCU_SUITE"]
     name, tp, port, mp = CASES[case]
@@ -41,9 +59,7 @@ def test_documented_model():
     with contextlib.ExitStack() as stack:
         procs = []
         if case in ("qwen-disk", "glm-fs"):
-            if not os.path.ismount("/local_disk"):
-                pytest.fail("requires job-private large disk mount /local_disk")
-            disk = stack.enter_context(tempfile.TemporaryDirectory(dir="/local_disk"))
+            disk = stack.enter_context(tempfile.TemporaryDirectory(prefix="lmcache-", dir=disk_parent()))
         cfg = out / "lmcache.yaml"
         if not mp or case.startswith("glm"):
             yaml = "chunk_size: 256\nlocal_cpu: true\nmax_local_cpu_size: 32\n"

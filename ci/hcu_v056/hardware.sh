@@ -20,6 +20,11 @@ esac
 printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$TEST_SHA" > "$out/revisions.txt"
 
 # The PR workflow performs its pod preflight before invoking this shared step.
+# Job shells are non-login shells. The pinned DTK image's env script selects
+# the installed driver (or its bundled SMI libraries) before importing torch.
+set +u
+source /opt/dtk/env.sh
+set -u
 python3 -m venv --system-site-packages "$RUNNER_TEMP/lmcache-venv"
 source "$RUNNER_TEMP/lmcache-venv/bin/activate"
 export PIP_NO_INDEX=1
