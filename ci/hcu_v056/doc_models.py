@@ -34,10 +34,11 @@ def disk_parent():
         if not candidate or not Path(candidate).is_dir():
             continue
         path = Path(candidate).resolve()
-        fs = subprocess.run(["findmnt", "-J", "-T", str(path), "-o", "TARGET,FSTYPE"],
+        fs = subprocess.run(["findmnt", "-J", "-T", str(path), "-o", "TARGET,FSTYPE,VFS-OPTIONS"],
                             capture_output=True, text=True, check=True)
         volume = json.loads(fs.stdout)["filesystems"][0]
         if (volume["target"] != "/" and volume["fstype"] in {"xfs", "ext4"}
+                and "rw" in volume["vfs-options"].split(",") and os.access(path, os.W_OK | os.X_OK)
                 and shutil.disk_usage(path).free >= 10 * 1024**3):
             return path
     pytest.fail("disk case requires a non-root ext4/xfs volume with 10 GiB free at /local_disk or RUNNER_TEMP")
