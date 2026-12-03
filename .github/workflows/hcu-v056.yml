@@ -1,0 +1,185 @@
+name: LMCache 0.5.6 HCU
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  config:
+    name: verify runci approval
+    if: >-
+      github.repository == 'HYGON-AI/LMCache-das' && github.event_name == 'pull_request_target' &&
+      github.event.action == 'labeled' && github.event.label.name == 'runci' &&
+      github.event.sender.type == 'User' && github.event.pull_request.base.ref == 'v0.5.6_dev' &&
+      !github.event.pull_request.draft && github.run_attempt == '1'
+    runs-on: hygon-cpu
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 5
+    outputs:
+      merge: ${{ steps.approval.outputs.merge }}
+      image: ${{ steps.config.outputs.image }}
+    steps:
+      - name: Pin the merge of the exact approved base and head (no PR checkout)
+        id: approval
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const event = context.payload.pull_request;
+            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: event.number});
+            if (pr.state !== 'open' || pr.draft || !pr.labels.some(x => x.name === 'runci') ||
+                pr.head.sha !== event.head.sha || pr.base.sha !== event.base.sha ||
+                !/^[a-f0-9]{40}$/.test(pr.merge_commit_sha || '')) {
+              throw Error('PR changed, approval removed, or no test merge available; review and re-label');
+            }
+            const {data: merge} = await github.rest.git.getCommit({owner, repo, commit_sha: pr.merge_commit_sha});
+            if (merge.parents.map(x => x.sha).join(' ') !== event.base.sha + ' ' + event.head.sha)
+              throw Error('Test merge does not match the approved revisions');
+            core.setOutput('merge', merge.sha);
+      - name: Check trusted event and infrastructure variables
+        id: config
+        env:
+          IMAGE_TAG: 42.228.13.241:5000/hcu/base_env/vllm:0.28.1-ubuntu22.04-dtk2610-py3.12-sf_b075-20261114-1013
+          IMAGE_DIGEST: sha256:dddc90925d5562c930ee875b526ff51b39ac1c4a41e7374b85d70ec1d7b7bc7c
+          MODEL: ${{ vars.LMCACHE_V056_QWEN_MODEL || '/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B' }}
+        run: |
+          set -euo pipefail
+          [[ "$MODEL" == /public/* || "$MODEL" == /public4/* ]] || { echo "::error::Set LMCACHE_V056_QWEN_MODEL to the read-only Qwen3-8B path"; exit 1; }
+          printf 'image=%s@%s\n' "$IMAGE_TAG" "$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+
+  wheel:
+    name: build wheel and test overlay (CPU)
+    needs: config
+    if: github.run_attempt == '1'
+    runs-on: hygon-build
+    container:
+      image: ${{ needs.config.outputs.image }}
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.config.outputs.merge }}
+          path: candidate
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: controller
+          persist-credentials: false
+      - name: Build the event's merge SHA only once; test its installed wheel
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TEST_SHA: ${{ needs.config.outputs.merge }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          src="$GITHUB_WORKSPACE/candidate"
+          ci="$GITHUB_WORKSPACE/controller/ci/hcu_v056"
+          bash "$ci/check-pod.sh"
+          [[ "$(git -C "$src" rev-parse HEAD)" == "$TEST_SHA" ]]
+          [[ "$(git -C "$src" show -s --format=%P HEAD)" == "$BASE_SHA $HEAD_SHA" ]]
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/build-venv"
+          source "$RUNNER_TEMP/build-venv/bin/activate"
+          mkdir -p "$GITHUB_WORKSPACE/job-data/wheel" "$GITHUB_WORKSPACE/job-data/cpu"
+          dist="$GITHUB_WORKSPACE/job-data/wheel"
+          report="$GITHUB_WORKSPACE/job-data/cpu/overlay.xml"
+          python -m pip wheel --no-index --no-build-isolation --no-deps "$src" -w "$dist"
+          python -I "$ci/wheel.py" record "$dist" "$TEST_SHA"
+          python -m pip install --no-index --no-deps --ignore-installed "$dist"/*.whl
+          python -I -m pytest -q --import-mode=importlib "$ci/test_overlay.py" "$ci/test_contract.py" --junitxml="$report"
+          python -I "$ci/report.py" "$report" --require test_installed_wheel test_cli_modes test_patch_roundtrip test_wheel_identity test_external_counter
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: upload
+        with:
+          name: lmcache-hcu-v056-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: job-data/wheel/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lmcache-v056-cpu-junit-${{ github.run_attempt }}
+          path: job-data/cpu/overlay.xml
+          if-no-files-found: warn
+
+  hardware:
+    name: HCU ${{ matrix.suite }} (${{ matrix.cards }} cards)
+    needs: [config, wheel]
+    if: github.run_attempt == '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: unit, cards: 1}
+          - {suite: qwen-cpu, cards: 2}
+          - {suite: qwen-disk, cards: 2}
+    runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-${{ matrix.cards }}card
+    container:
+      image: ${{ needs.config.outputs.image }}
+    timeout-minutes: 100
+    env:
+      # No registry credentials, shared user home, Docker socket or host mounts.
+      # The ARC scale set supplies HCU devices and a read-only model volume.
+      QWEN_MODEL: ${{ vars.LMCACHE_V056_QWEN_MODEL || '/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B' }}
+      TEST_TP: ${{ matrix.cards }}
+      HCU_SUITE: ${{ matrix.suite }}
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: controller
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.config.outputs.merge }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.wheel.outputs.artifact }}
+          merge-multiple: true
+          path: job-data/overlay-wheel
+      - name: Validate image upstream, install the approved PR wheel and run tests
+        env:
+          CONTROLLER_SHA: ${{ github.event.pull_request.base.sha }}
+          TEST_SHA: ${{ needs.config.outputs.merge }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash "$GITHUB_WORKSPACE/controller/ci/hcu_v056/hardware.sh"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lmcache-v056-${{ matrix.suite }}-reports-${{ github.run_attempt }}
+          path: job-data/reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+  result:
+    name: hcu-tests
+    if: ${{ always() && needs.config.result != 'skipped' && github.run_attempt == '1' }}
+    needs: [config, wheel, hardware]
+    runs-on: hygon-cpu
+    timeout-minutes: 3
+    steps:
+      - name: Require all jobs, including the real HCU job
+        env:
+          CONFIG: ${{ needs.config.result }}
+          WHEEL: ${{ needs.wheel.result }}
+          HCU: ${{ needs.hardware.result }}
+        run: |
+          printf 'config=%s wheel=%s hcu=%s\n' "$CONFIG" "$WHEEL" "$HCU"
+          [[ "$CONFIG" == success && "$WHEEL" == success && "$HCU" == success ]]
