@@ -1,5 +1,10 @@
 name: LMCache 0.5.6 HCU Weekly
 on:
+  # Validate changes to this CI only after they land on the version branch.
+  push:
+    branches: [v0.5.6_dev]
+    paths:
+      - '.github/workflows/weekly-hcu-v056.yml'
   workflow_dispatch:
   schedule:
     - cron: "0 18 * * 0"
@@ -16,7 +21,8 @@ jobs:
     if: >-
       github.repository == 'HYGON-AI/LMCache-das' &&
       ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v0.5.6_dev'))
+       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
+        github.ref == 'refs/heads/v0.5.6_dev'))
     runs-on: hygon-build
     timeout-minutes: 20
     container:
@@ -27,12 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || 'refs/heads/v0.5.6_dev' }}
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/v0.5.6_dev' || github.sha }}
           persist-credentials: false
       - id: source
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
+          [[ "$GITHUB_EVENT_NAME" == schedule || "$sha" == "$GITHUB_SHA" ]]
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           bash ci/hcu_v056/check-pod.sh
           python3 -m venv --system-site-packages "$RUNNER_TEMP/build"
@@ -88,7 +95,8 @@ jobs:
           path: job-data/reports
           if-no-files-found: error
   models:
-    needs: [build, framework]
+    # Test independent model jobs even if the unit suite reports a real failure.
+    needs: build
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -109,8 +117,8 @@ jobs:
       HCU_SUITE: ${{ matrix.suite }}
       TEST_TP: ${{ matrix.cards }}
       QWEN_MODEL: ${{ vars.LMCACHE_V056_QWEN_MODEL }}
-      GLM_MODEL: ${{ vars.LMCACHE_V056_GLM_MODEL }}
-      Q35_SMALL_MODEL: ${{ vars.LMCACHE_V056_Q35_SMALL_MODEL }}
+      GLM_MODEL: ${{ vars.LMCACHE_V056_GLM_MODEL || '/public/opendas/DL_DATA/llm-models/glm5.1/models/hygon/GLM-5.1-Channel-INT4-w4a8' }}
+      Q35_SMALL_MODEL: ${{ vars.LMCACHE_V056_Q35_SMALL_MODEL || '/public4/opendas/DL_DATA/llm-models/Qwen/Qwen3.5-0.8B' }}
       Q35_MOE_MODEL: ${{ vars.LMCACHE_V056_Q35_MOE_MODEL }}
       CONTROLLER_SHA: ${{ needs.build.outputs.sha }}
       HEAD_SHA: ${{ needs.build.outputs.sha }}
