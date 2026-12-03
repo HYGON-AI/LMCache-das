@@ -11,6 +11,8 @@
 
 PR 和 weekly 按同一个卡数规则生成 runner label：默认前缀 `hygon-bw1100` 加 `-1card`、`-2card` 或 `-8card`。例如 Qwen3.5-0.8B 分配 1 卡，35B-A3B 分配 2 卡，GLM-5.1 INT4 分配 8 卡。编译不占卡，继续使用 `hygon-build`，审批/汇总用 `hygon-cpu`。默认无需设置变量；平台更换到已批准、兼容且隔离的同规格池时，管理员可设置仓库 Actions 变量 `LMCACHE_V056_HCU_POOL_PREFIX`（只填前缀，不带卡数）。PR 的 `runci` 是审批标签，与 runner label 无关。
 
+按 [lightop 的 CI](https://github.com/HYGON-AI/lightop/blob/master/.github/workflows/pr-test.yml) 分工：`hygon-build` 在固定镜像内构建一次 wheel，后续 HCU job 下载同一份 artifact，不需要另设构建池变量。版本验证先在 GitHub 托管 runner 上确认目标是已合入 `v0.5.6_dev` 的 PR 的确切提交，之后构建、单测和模型都用这个 SHA，不扫描共享 home 或要求改变集群挂载。直接 push 的未合入提交不进入这条版本通道。未合入的 PR 仍走独立的 `runci` 审批及 Pod 隔离检查。
+
 模型使用开发文档第 241 版指令。单节点用例检查服务注册和两次真实推理；不能把 HTTP 成功当作磁盘命中或精度达标。
 
 ## 上线前

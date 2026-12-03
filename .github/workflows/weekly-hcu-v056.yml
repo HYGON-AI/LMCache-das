@@ -17,12 +17,42 @@ defaults:
   run:
     shell: bash
 jobs:
-  build:
+  version:
+    # Resolve the landed version before allocating any internal runner.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     if: >-
       github.repository == 'HYGON-AI/LMCache-das' &&
       ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
        ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
         github.ref == 'refs/heads/v0.5.6_dev'))
+    outputs:
+      sha: ${{ steps.landed.outputs.result }}
+    steps:
+      - id: landed
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          result-encoding: string
+          script: |
+            const {owner, repo} = context.repo;
+            const branch = 'v0.5.6_dev';
+            const sha = context.eventName === 'schedule'
+              ? (await github.rest.repos.getBranch({owner, repo, branch})).data.commit.sha
+              : context.sha;
+            const pages = github.paginate.iterator(github.rest.pulls.list,
+              {owner, repo, base: branch, state: 'closed', sort: 'updated', direction: 'desc', per_page: 100});
+            for await (const {data} of pages) {
+              const landed = data.find(p => p.merged_at && p.merge_commit_sha === sha);
+              if (landed) {
+                core.info('Testing merged PR #' + landed.number + ' at ' + sha);
+                return sha;
+              }
+            }
+            throw Error('Expected the landed merge of a PR into ' + branch);
+  build:
+    needs: version
     runs-on: hygon-build
     timeout-minutes: 20
     container:
@@ -33,15 +63,16 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/v0.5.6_dev' || github.sha }}
+          ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
       - id: source
+        env:
+          VERSION_SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          [[ "$GITHUB_EVENT_NAME" == schedule || "$sha" == "$GITHUB_SHA" ]]
+          [[ "$sha" == "$VERSION_SHA" ]]
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          bash ci/hcu_v056/check-pod.sh
           python3 -m venv --system-site-packages "$RUNNER_TEMP/build"
           source "$RUNNER_TEMP/build/bin/activate"
           python -m pip wheel --no-index --no-deps --no-build-isolation . -w "$RUNNER_TEMP/wheel"

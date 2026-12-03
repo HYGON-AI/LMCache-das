@@ -15,9 +15,7 @@ case "${HCU_SUITE:?}:${TEST_TP:?}" in
 esac
 printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$TEST_SHA" > "$out/revisions.txt"
 
-# Sanity checks only; the runner group and pod security/isolation are enforced
-# by the platform outside the workflow, before *any* PR runs.
-bash "$ci/check-pod.sh"
+# The PR workflow performs its pod preflight before invoking this shared step.
 python3 -m venv --system-site-packages "$RUNNER_TEMP/lmcache-venv"
 source "$RUNNER_TEMP/lmcache-venv/bin/activate"
 export PIP_NO_INDEX=1
