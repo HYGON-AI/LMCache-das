@@ -54,7 +54,7 @@ jobs:
   build:
     needs: version
     runs-on: hygon-build
-    timeout-minutes: 20
+    timeout-minutes: 45
     container:
       image: &image 42.228.13.241:5000/hcu/base_env/vllm@sha256:dddc90925d5562c930ee875b526ff51b39ac1c4a41e7374b85d70ec1d7b7bc7c
     outputs:
@@ -64,34 +64,27 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ needs.version.outputs.sha }}
+          path: controller
           persist-credentials: false
       - id: source
         env:
           VERSION_SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
-          sha="$(git rev-parse HEAD)"
-          [[ "$sha" == "$VERSION_SHA" ]]
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/build"
-          source "$RUNNER_TEMP/build/bin/activate"
-          python -m pip wheel --no-index --no-deps --no-build-isolation . -w "$RUNNER_TEMP/wheel"
-          python -I ci/hcu_v056/wheel.py record "$RUNNER_TEMP/wheel" "$sha"
-          python -m pip install --no-index --no-deps --ignore-installed "$RUNNER_TEMP"/wheel/*.whl
-          python -I -m pytest -q --import-mode=importlib ci/hcu_v056/test_{overlay,contract}.py --junitxml="$RUNNER_TEMP/overlay.xml"
-          python -I ci/hcu_v056/report.py "$RUNNER_TEMP/overlay.xml" --require test_installed_wheel test_cli_modes test_patch_roundtrip test_wheel_identity test_external_counter
+          src="$GITHUB_WORKSPACE/controller"
+          bash "$src/ci/hcu_v056/build-overlay.sh" "$src" "$VERSION_SHA"
+          echo "sha=$VERSION_SHA" >> "$GITHUB_OUTPUT"
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weekly-wheel-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/wheel
+          path: job-data/wheel/
           if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weekly-preflight-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/overlay.xml
+          path: job-data/cpu/overlay.xml
   framework:
     needs: build
     # A model dependency failure must not suppress the separate business tests.
@@ -112,13 +105,12 @@ jobs:
           ref: ${{ needs.build.outputs.sha }}
           path: controller
           persist-credentials: false
-      - run: ln -s "$GITHUB_WORKSPACE/controller" "$GITHUB_WORKSPACE/candidate"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: ${{ needs.build.outputs.wheel }}
           merge-multiple: true
           path: job-data/overlay-wheel
-      - run: bash "$GITHUB_WORKSPACE/controller/ci/hcu_v056/hardware.sh"
+      - run: bash "$GITHUB_WORKSPACE/controller/ci/hcu_v056/hardware.sh" controller
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
