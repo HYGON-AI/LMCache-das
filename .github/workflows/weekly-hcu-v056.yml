@@ -23,7 +23,7 @@ jobs:
       ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
        ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
         github.ref == 'refs/heads/v0.5.6_dev'))
-    runs-on: hygon-build
+    runs-on: ${{ vars.LMCACHE_V056_BUILD_POOL || 'hygon-build' }}
     timeout-minutes: 20
     container:
       image: &image 42.228.13.241:5000/hcu/base_env/vllm@sha256:dddc90925d5562c930ee875b526ff51b39ac1c4a41e7374b85d70ec1d7b7bc7c

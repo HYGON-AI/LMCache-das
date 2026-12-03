@@ -11,6 +11,8 @@
 
 PR 和 weekly 按同一个卡数规则生成 runner label：默认前缀 `hygon-bw1100` 加 `-1card`、`-2card` 或 `-8card`。例如 Qwen3.5-0.8B 分配 1 卡，35B-A3B 分配 2 卡，GLM-5.1 INT4 分配 8 卡。编译不占卡，继续使用 `hygon-build`，审批/汇总用 `hygon-cpu`。默认无需设置变量；平台更换到已批准、兼容且隔离的同规格池时，管理员可设置仓库 Actions 变量 `LMCACHE_V056_HCU_POOL_PREFIX`（只填前缀，不带卡数）。PR 的 `runci` 是审批标签，与 runner label 无关。
 
+构建池也可通过仓库 Actions 变量 `LMCACHE_V056_BUILD_POOL` 单独指定，值是完整的、平台确认隔离的 CPU 构建池 label（不拼卡数）。该变量适用于 PR 和 weekly；仅设置 HCU 前缀不会改变构建池。未设置时仍选 `hygon-build`。选池不会修改集群挂载；不要仅给原池改名。交接时需确认实际 job Pod 不暴露共享 home、宿主 socket 或 ServiceAccount token；单测仅需只读上游 fixture，模型仅读所需权重，磁盘用例另需作业私有的 `/local_disk`。
+
 模型使用开发文档第 241 版指令。单节点用例检查服务注册和两次真实推理；不能把 HTTP 成功当作磁盘命中或精度达标。
 
 ## 上线前

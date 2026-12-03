@@ -59,7 +59,7 @@ jobs:
     name: build wheel and test overlay (CPU)
     needs: config
     if: github.run_attempt == '1'
-    runs-on: hygon-build
+    runs-on: ${{ vars.LMCACHE_V056_BUILD_POOL || 'hygon-build' }}
     container:
       image: ${{ needs.config.outputs.image }}
     timeout-minutes: 15
