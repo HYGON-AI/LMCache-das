@@ -1,18 +1,11 @@
 name: LMCache 0.5.6 HCU Weekly
 on:
-  # Validate changes to this CI only after they land on the version branch.
-  push:
+  # A maintainer's explicit label requests the landed branch, not the PR wheel.
+  pull_request_target:
     branches: [v0.5.6_dev]
-    paths:
-      - '.github/workflows/weekly-hcu-v056.yml'
-  workflow_dispatch:
-  schedule:
-    - cron: "0 18 * * 0"
+    types: [labeled]
 permissions:
   contents: read
-concurrency:
-  group: lmcache-v056-weekly
-  cancel-in-progress: false
 defaults:
   run:
     shell: bash
@@ -25,9 +18,8 @@ jobs:
       pull-requests: read
     if: >-
       github.repository == 'HYGON-AI/LMCache-das' &&
-      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
-       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
-        github.ref == 'refs/heads/v0.5.6_dev'))
+      github.event.label.name == 'runci-weekly' && github.event.sender.type == 'User' &&
+      github.run_attempt == '1' && !github.event.pull_request.draft
     outputs:
       sha: ${{ steps.landed.outputs.result }}
     steps:
@@ -38,19 +30,20 @@ jobs:
           script: |
             const {owner, repo} = context.repo;
             const branch = 'v0.5.6_dev';
-            const sha = context.eventName === 'schedule'
-              ? (await github.rest.repos.getBranch({owner, repo, branch})).data.commit.sha
-              : context.sha;
-            const pages = github.paginate.iterator(github.rest.pulls.list,
-              {owner, repo, base: branch, state: 'closed', sort: 'updated', direction: 'desc', per_page: 100});
-            for await (const {data} of pages) {
-              const landed = data.find(p => p.merged_at && p.merge_commit_sha === sha);
-              if (landed) {
-                core.info('Testing merged PR #' + landed.number + ' at ' + sha);
-                return sha;
-              }
-            }
-            throw Error('Expected the landed merge of a PR into ' + branch);
+            const event = context.payload.pull_request;
+            const {data: perm} = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner, repo, username: context.payload.sender.login});
+            if (!(perm.user?.permissions?.triage ||
+                  ['admin','maintain','write','triage'].includes(perm.role_name)))
+              throw Error('Weekly requires triage or higher');
+            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: event.number});
+            const sha = (await github.rest.repos.getBranch({owner, repo, branch})).data.commit.sha;
+            if (pr.state !== 'open' || pr.draft || pr.base.ref !== branch ||
+                !pr.labels.some(x => x.name === 'runci-weekly') ||
+                sha !== event.base.sha || pr.head.sha !== event.head.sha)
+              throw Error('PR or branch changed: review and re-label');
+            core.info('Weekly tests landed ' + branch + '@' + sha + ' (not the PR head)');
+            return sha;
   build:
     needs: version
     runs-on: hygon-build
@@ -149,3 +142,120 @@ jobs:
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
     steps: *run_suite
+
+  evaluator:
+    name: Prepare offline OpenCompass (CPU)
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+      - run: python3 ci/hcu_v056/test_weekly_oc.py
+      - run: bash ci/hcu_v056/weekly-oc-env.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-oc-env
+          path: ${{ runner.temp }}/weekly-oc-env.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+
+  deepseek:
+    name: Weekly DeepSeek W8A8 / LocalDisk / inference (TP8)
+    needs: [build, evaluator]
+    runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-8card
+    timeout-minutes: 360
+    container:
+      image: *image
+    env:
+      DEEPSEEK_MODEL: ${{ vars.LMCACHE_V056_DEEPSEEK_MODEL || '/public/opendas/DL_DATA/llm-models/hygon/DeepSeek-R1-0528-Channel-INT8-w8a8' }}
+      OC_DATA: /public/opendas/DL_DATA/opencompass_data
+      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
+      HCU_SUITE: deepseek-accuracy
+      TEST_TP: "8"
+      CONTROLLER_SHA: ${{ needs.build.outputs.sha }}
+      HEAD_SHA: ${{ needs.build.outputs.sha }}
+      TEST_SHA: ${{ needs.build.outputs.sha }}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          path: controller
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.build.outputs.wheel }}
+          merge-multiple: true
+          path: job-data/overlay-wheel
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-oc-env
+          path: job-data/oc
+      - run: |
+          mkdir -m 700 "$OC_ENV"
+          tar -xzf job-data/oc/weekly-oc-env.tgz -C "$OC_ENV"
+          bash "$GITHUB_WORKSPACE/controller/ci/hcu_v056/hardware.sh" controller
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-deepseek-service
+          path: job-data/reports/
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-deepseek-predictions
+          path: job-data/oc-inputs
+          if-no-files-found: error
+          retention-days: 3
+
+  accuracy:
+    name: Score DeepSeek (no HCU)
+    needs: [version, deepseek]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-oc-env
+          path: oc-env
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-deepseek-predictions
+          path: inputs
+      - run: |
+          set -euo pipefail
+          mkdir "$OC_ENV" scores
+          tar -xzf oc-env/weekly-oc-env.tgz -C "$OC_ENV"
+          python3 ci/hcu_v056/weekly_oc.py config "$GITHUB_WORKSPACE/inputs" /unused "$RUNNER_TEMP/weekly_eval.py"
+          # Model-generated Python must never execute on the HCU runner or access
+          # the Actions workspace, credentials, host socket or host network.
+          docker build -t weekly-score-runtime - < ci/hcu_v056/weekly-score.Dockerfile
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 512 --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:exec,size=4g \
+            -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            -e "PATH=$OC_ENV/venv/bin:/usr/bin:/bin" -v "$OC_ENV:$OC_ENV:ro" \
+            -v "$GITHUB_WORKSPACE/inputs:$GITHUB_WORKSPACE/inputs:ro" \
+            -v "$RUNNER_TEMP/weekly_eval.py:/config/weekly_eval.py:ro" \
+            -v "$GITHUB_WORKSPACE/scores:/results" -w /tmp weekly-score-runtime \
+            sh -ec 'cp -r "$1/work" /tmp/work; opencompass /config/weekly_eval.py -m eval -w /tmp/work -r weekly --max-num-workers 1; cp -r /tmp/work/weekly/results /results/' sh "$GITHUB_WORKSPACE/inputs"
+          cp -r scores/results inputs/work/weekly/
+          python3 ci/hcu_v056/weekly_oc.py score inputs/work/weekly scores/summary.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-deepseek-scores
+          path: scores/
+          retention-days: 7

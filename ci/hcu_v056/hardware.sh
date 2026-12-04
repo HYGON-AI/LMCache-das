@@ -14,7 +14,7 @@ revision() { git -c safe.directory="$1" -C "$1" rev-parse HEAD; }
 [[ "$(revision "$root/controller")" == "$CONTROLLER_SHA" ]]
 [[ "$(revision "$src")" == "$TEST_SHA" ]]
 case "${HCU_SUITE:?}:${TEST_TP:?}" in
-    unit:1|qwen-cpu:2|qwen-disk:2|qwen-mp:8|glm-cpu:8|glm-fs:8|q35-small:1|q35-moe:2) ;;
+    unit:1|qwen-cpu:2|qwen-disk:2|qwen-mp:8|glm-cpu:8|glm-fs:8|q35-small:1|q35-moe:2|deepseek-accuracy:8) ;;
     *) echo "::error::Invalid HCU suite/TP combination"; exit 1 ;;
 esac
 printf 'controller=%s\npr_head=%s\nmerge=%s\n' "$CONTROLLER_SHA" "$HEAD_SHA" "$TEST_SHA" > "$out/revisions.txt"
@@ -54,6 +54,8 @@ if [[ "$HCU_SUITE" == unit ]]; then
     LMCACHEPATH="$(python -I "$ci/upstream.py" /ci_public/lmcache-das/assets/upstream/lmcache-0.5.6-3e11e108.tar.gz "$RUNNER_TEMP/upstream-fixtures")"
     export LMCACHEPATH
     python -I "$ci/regression.py" "$src" "$root/controller" "$RUNNER_TEMP" "$out"
+elif [[ "$HCU_SUITE" == deepseek-accuracy ]]; then
+    python -I "$ci/deepseek_accuracy.py"
 else
     case "$HCU_SUITE" in
         qwen-*) export MODEL_PATH="${QWEN_MODEL:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B}" ;;
