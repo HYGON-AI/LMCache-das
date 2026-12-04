@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     if: >-
       github.repository == 'HYGON-AI/LMCache-das' &&
-      github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     outputs:
       sha: ${{ steps.landed.outputs.result }}
     steps:
@@ -24,7 +24,7 @@ jobs:
             const {owner, repo} = context.repo;
             const branch = 'v0.5.6_dev';
             const sha = (await github.rest.repos.getBranch({owner, repo, branch})).data.commit.sha;
-            core.info('Scheduled Weekly tests landed ' + branch + '@' + sha);
+            core.info(context.eventName + ': Weekly tests landed ' + branch + '@' + sha);
             return sha;
   build:
     needs: version
