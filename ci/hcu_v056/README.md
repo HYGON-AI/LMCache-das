@@ -64,6 +64,13 @@ DeepSeek 使用单节点 TP8 的 R1-0528-Channel-INT8-w8a8，不是旧版 W4A8�
 关闭 LMCache CPU 热缓存后重发请求，要求外部命中计数增加。结束时沿用补丁卸载流程。
 
 独立的 CPU 环境运行 OpenCompass 0.5.5；不更换 HCU 镜像里的 vLLM 或 PyTorch。
+评测环境和断网评分镜像固定存放在 `/ci_public/lmcache-v056-offline/oc-0.5.5-r1/`。
+Weekly 的 `hygon-build` CPU job 只读此目录，按仓库内 `weekly-oc-lock.json` 的 SHA256
+逐个校验，再通过本次 run 的 artifacts 送给推理、评分 job。缺包或校验失败即报错，
+不回退到 GitHub、PyPI、Docker Hub 或 apt。归档包含 Python 3.11.13、CPU PyTorch、
+OpenCompass、HumanEval、锁定的 EvalPlus 源码以及安装清单；评分容器仅按锁定镜像 ID 启动。
+只有更换版本才需要维护者重新制包（`stage-oc-env.sh`、`weekly-score.Dockerfile`），
+发布到新的目录并更新仓库锁；不覆盖旧版。定时和从 main 手动启动使用相同的离线包。
 复用共享盘上的 HumanEval、GSM8K、CMMLU computer_science 数据及旧测试工具的长前缀。
 HCU 只推理，HumanEval 评分在 GitHub 托管 CPU 的断网容器内执行。
 报告检查完整题数 164 / 1319 / 204；HumanEval pass@1 和 GSM8K accuracy 各自 ≥70，

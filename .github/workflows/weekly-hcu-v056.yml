@@ -126,23 +126,33 @@ jobs:
     steps: *run_suite
 
   evaluator:
-    name: Prepare offline OpenCompass (CPU)
+    name: Verify local OpenCompass bundle (CPU)
     needs: version
-    runs-on: ubuntu-22.04
+    runs-on: hygon-build
+    container:
+      image: *image
     timeout-minutes: 45
-    env:
-      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
       - run: python3 ci/hcu_v056/test_weekly_oc.py
-      - run: bash ci/hcu_v056/weekly-oc-env.sh
+      - run: python3 -I ci/hcu_v056/test_weekly_oc_assets.py
+      - run: |
+          mkdir -p job-data
+          python3 -I ci/hcu_v056/weekly_oc_assets.py job-data/oc-release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weekly-oc-env
-          path: ${{ runner.temp }}/weekly-oc-env.tgz
+          path: job-data/oc-release/weekly-oc-env.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-oc-score-runtime
+          path: job-data/oc-release/weekly-oc-score-image.tar.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
@@ -157,7 +167,8 @@ jobs:
     env:
       DEEPSEEK_MODEL: ${{ vars.LMCACHE_V056_DEEPSEEK_MODEL || '/public/opendas/DL_DATA/llm-models/hygon/DeepSeek-R1-0528-Channel-INT8-w8a8' }}
       OC_DATA: /public/opendas/DL_DATA/opencompass_data
-      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
+      # The packed venv's shebangs reference this path in each single-use pod.
+      OC_ENV: /tmp/lmcache-v056-oc055-r1
       HCU_SUITE: deepseek-accuracy
       TEST_TP: "8"
       CONTROLLER_SHA: ${{ needs.build.outputs.sha }}
@@ -203,7 +214,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:
-      OC_ENV: /tmp/lmcache-oc-${{ github.run_id }}-${{ github.run_attempt }}
+      OC_ENV: /tmp/lmcache-v056-oc055-r1
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -215,6 +226,10 @@ jobs:
           path: oc-env
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
+          name: weekly-oc-score-runtime
+          path: oc-runtime
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
           name: weekly-deepseek-predictions
           path: inputs
       - run: |
@@ -224,14 +239,15 @@ jobs:
           python3 ci/hcu_v056/weekly_oc.py config "$GITHUB_WORKSPACE/inputs" /unused "$RUNNER_TEMP/weekly_eval.py"
           # Model-generated Python must never execute on the HCU runner or access
           # the Actions workspace, credentials, host socket or host network.
-          docker build -t weekly-score-runtime - < ci/hcu_v056/weekly-score.Dockerfile
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+          docker load -i oc-runtime/weekly-oc-score-image.tar.gz
+          image_id=$(python3 -c 'import json; print(json.load(open("ci/hcu_v056/weekly-oc-lock.json"))["score_image_id"])')
+          docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
             --pids-limit 512 --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:exec,size=4g \
             -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
             -e "PATH=$OC_ENV/venv/bin:/usr/bin:/bin" -v "$OC_ENV:$OC_ENV:ro" \
             -v "$GITHUB_WORKSPACE/inputs:$GITHUB_WORKSPACE/inputs:ro" \
             -v "$RUNNER_TEMP/weekly_eval.py:/config/weekly_eval.py:ro" \
-            -v "$GITHUB_WORKSPACE/scores:/results" -w /tmp weekly-score-runtime \
+            -v "$GITHUB_WORKSPACE/scores:/results" -w /tmp "$image_id" \
             sh -ec 'cp -r "$1/work" /tmp/work; opencompass /config/weekly_eval.py -m eval -w /tmp/work -r weekly --max-num-workers 1; cp -r /tmp/work/weekly/results /results/' sh "$GITHUB_WORKSPACE/inputs"
           cp -r scores/results inputs/work/weekly/
           python3 ci/hcu_v056/weekly_oc.py score inputs/work/weekly scores/summary.json
