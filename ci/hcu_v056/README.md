@@ -53,11 +53,10 @@ PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B 
 
 ### 0.5.6 Weekly：DeepSeek 八卡 LocalDisk 精度
 
-向 `v0.5.6_dev` 的非草稿、打开的 PR 加 **`runci`** 运行普通 PR 检查；
-加 **`runci-weekly`** 运行全量 Weekly（包括 DeepSeek）。两个标签互不代替。
-Weekly 针对标签事件时已合入版本分支的 **base SHA**，不是 PR 新代码。
-没有定时、push、手动 dispatch 或重新运行旧作业的入口。分支前移请重新审阅并摘标再加。
-本工作流需先合入版本分支，首次验证请在合入后打开的 PR 上打 Weekly 标签。
+向 `v0.5.6_dev` 的非草稿、打开的 PR 加 **`runci`** 才运行普通 PR 检查。
+完整 Weekly（包括 DeepSeek）由默认分支 `main` 的 `schedule-hcu-v056.yml`
+在每周一北京时间 02:00 定时调用，不需要 PR 或标签。它一次解析并固定
+`v0.5.6_dev` 已合入的 SHA；所有单测和模型测例测试同一版本。PR 打标签不会触发 Weekly。
 
 DeepSeek 使用单节点 TP8 的 R1-0528-Channel-INT8-w8a8，不是旧版 W4A8，
 也不是双节点 TP16。保留 vLLM prefix caching，使用 0.5.6 Dynamic connector
