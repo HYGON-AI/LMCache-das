@@ -50,3 +50,23 @@ PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B 
 | GLM-5.1 INT4 TP8，MP CPU+FS | 推理通过；观察到约 75 MiB 落盘。重复请求命中 5 个 L1 块、0 个 L2 块，未验证从磁盘读取。 |
 | Qwen3.5-0.8B TP1 / 35B-A3B TP2，MP | 单卡环境准备期间为 CI 让卡，未产生模型 JUnit；双卡未执行。两项均待验证。 |
 | DeepSeek-R1 INT8 TP16，MP | 未进行双机验证。 |
+
+### 0.5.6 Weekly：DeepSeek 八卡 LocalDisk 精度
+
+向 `v0.5.6_dev` 的非草稿、打开的 PR 加 **`runci`** 运行普通 PR 检查；
+加 **`runci-weekly`** 运行全量 Weekly（包括 DeepSeek）。两个标签互不代替。
+Weekly 针对标签事件时已合入版本分支的 **base SHA**，不是 PR 新代码。
+没有定时、push、手动 dispatch 或重新运行旧作业的入口。分支前移请重新审阅并摘标再加。
+本工作流需先合入版本分支，首次验证请在合入后打开的 PR 上打 Weekly 标签。
+
+DeepSeek 使用单节点 TP8 的 R1-0528-Channel-INT8-w8a8，不是旧版 W4A8，
+也不是双节点 TP16。保留 vLLM prefix caching，使用 0.5.6 Dynamic connector
+和按 GPU 分片的 LocalDisk。验证磁盘确实写入，清掉 vLLM 自身的 prefix cache，
+关闭 LMCache CPU 热缓存后重发请求，要求外部命中计数增加。结束时沿用补丁卸载流程。
+
+独立的 CPU 环境运行 OpenCompass 0.5.5；不更换 HCU 镜像里的 vLLM 或 PyTorch。
+复用共享盘上的 HumanEval、GSM8K、CMMLU computer_science 数据及旧测试工具的长前缀。
+HCU 只推理，HumanEval 评分在 GitHub 托管 CPU 的断网容器内执行。
+报告检查完整题数 164 / 1319 / 204；HumanEval pass@1 和 GSM8K accuracy 各自 ≥70，
+CMMLU 本次记录实分，不把旧 W4A8 分数当新模型基线。服务、缓存证据和最后的分数分别
+保存在 `weekly-deepseek-service`、`weekly-deepseek-scores` artifacts。
