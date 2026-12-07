@@ -158,7 +158,7 @@ jobs:
           retention-days: 2
 
   deepseek:
-    name: Weekly DeepSeek W8A8 / LocalDisk / inference (TP8)
+    name: Weekly DeepSeek W8A8 / MP CPU cache / inference (TP8)
     needs: [build, evaluator]
     runs-on: ${{ vars.LMCACHE_V056_HCU_POOL_PREFIX || 'hygon-bw1100' }}-8card
     timeout-minutes: 360

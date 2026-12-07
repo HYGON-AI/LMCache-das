@@ -6,26 +6,57 @@ import runpy
 import shutil
 import subprocess
 import sys
-import tempfile
 import uuid
 
 HERE = Path(__file__).parent
 oc = runpy.run_path(str(HERE / "weekly_oc.py"))
 shared = runpy.run_path(str(HERE / "test_qwen_mp.py"))
-disk_parent = runpy.run_path(str(HERE / "doc_models.py"))["disk_parent"]
+
+
+def mp_server():
+    return [str(Path(sys.executable).parent / "lmcache"), "server", "--transport", "zmq",
+            "--host", "127.0.0.1", "--port", "5555", "--http-host", "127.0.0.1",
+            "--http-port", "18080", "--l1-size-gb", "20", "--eviction-policy", "LRU"]
 
 
 def serve(model):
-    connector = dict(kv_connector="LMCacheConnectorV1Dynamic", kv_role="kv_both",
-                     kv_connector_module_path="lmcache.integration.vllm.lmcache_connector_v1")
+    connector = dict(kv_connector="LMCacheMPConnector", kv_role="kv_both",
+                     kv_connector_module_path="lmcache.integration.vllm.lmcache_mp_connector",
+                     kv_connector_extra_config={"lmcache.mp.host": "127.0.0.1", "lmcache.mp.port": 5555})
     return [sys.executable, "-I", "-c", "from vllm.entrypoints.cli.main import main; main()",
             "serve", str(model), "--served-model-name", oc["ALIAS"], "--host", "127.0.0.1",
             "--port", "20013", "--trust-remote-code", "--tensor-parallel-size", "8",
             "--attention-backend", "FLASHMLA", "--moe-backend", "aiter", "--kv-cache-dtype",
-            "fp8_e4m3", "--enable-prefix-caching", "--enable-auto-tool-choice",
+            "fp8_e4m3", "--no-enable-prefix-caching", "--enable-auto-tool-choice",
+            "--dtype", "bfloat16", "--block-size", "64", "--gpu-memory-utilization", "0.85",
+            "--distributed-executor-backend", "mp",
             "--tool-call-parser", "deepseek_v3", "--reasoning-parser", "deepseek_r1",
             "--max-model-len", "131072", "--max-num-batched-tokens", "16384",
             "--max-num-seqs", "64", "--kv-transfer-config", json.dumps(connector)]
+
+
+def check_reuse(mp, api, report):
+    prompt = uuid.uuid4().hex + " The cache holds a sequence of tokens." * 190
+    probe = dict(model=oc["ALIAS"], prompt=prompt, max_tokens=8, temperature=0, ignore_eos=True)
+    evidence = {}
+    for phase in ("cold", "warm"):
+        before = shared["external_hits"]()
+        response = json.loads(shared["request"]("/v1/completions", probe, 300))
+        usage = response["usage"]
+        if usage["prompt_tokens"] < 512 or not usage["completion_tokens"] > 0:
+            raise RuntimeError(f"invalid {phase} MP probe completion: {usage}")
+        after = shared["external_hits"]()
+        evidence[phase] = dict(usage=usage, before=before, after=after)
+        path = report / "mp-reuse.json"
+        path.write_text(json.dumps(evidence, indent=2))
+        if phase == "warm":
+            if before is None:
+                raise RuntimeError("missing external hit counter before warm request")
+            def increased():
+                value = shared["external_hits"]()
+                return value if value is not None and value > before else None
+            evidence[phase]["after"] = shared["wait_until"]([mp, api], increased, 90, "no new MP KV hits")
+            path.write_text(json.dumps(evidence, indent=2))
 
 
 def run():
@@ -53,35 +84,16 @@ def run():
     subprocess.run([str(ocbin.parent / "python"), "-c",
                     "from mmengine.config import Config; import sys; c=Config.fromfile(sys.argv[1]); "
                     "assert len(c.datasets)==3 and len(c.models)==1", str(cfg)], env=env, check=True)
-    with tempfile.TemporaryDirectory(prefix="deepseek-kv-", dir=disk_parent()) as scratch:
-        disk = Path(scratch)
-        lmc = report / "lmcache.yaml"
-        # Keep pinned CPU staging memory, but disable CPU hot-cache reads:
-        # the only configured external storage that can satisfy a hit is LocalDisk.
-        lmc.write_text(f'chunk_size: 256\nlocal_cpu: false\nmax_local_cpu_size: 4\n'
-                       f'local_disk: "file://{disk}"\nlocal_disk_path_sharding: by_gpu\n'
-                       'max_local_disk_size: 1\nextra_config:\n  use_odirect: true\n')
-        os.environ.update(LMCACHE_CONFIG_FILE=str(lmc), LMCACHE_LOG_LEVEL="INFO",
-                          VLLM_SERVER_DEV_MODE="1", VLLM_LOGGING_LEVEL="INFO")
+    os.environ.pop("LMCACHE_CONFIG_FILE", None)
+    os.environ.update(NCCL_GRAPH_MIXING_SUPPORT="1", PYTHONHASHSEED="0",
+                      LMCACHE_LOG_LEVEL="INFO", VLLM_LOGGING_LEVEL="INFO")
+    with shared["service"](mp_server(), report / "lmcache-mp.log") as mp:
         http, wait = shared["request"], shared["wait_until"]
+        wait([mp], shared["mp_listening"], 120, "LMCache MP not ready")
         with shared["service"](serve(model), report / "vllm.log") as api:
-            wait([api], lambda: any(m["id"] == oc["ALIAS"] for m in
+            wait([mp, api], lambda: any(m["id"] == oc["ALIAS"] for m in
                                    json.loads(http("/v1/models"))["data"]), 2700, "DeepSeek not ready")
-            probe = dict(model=oc["ALIAS"], prompt=uuid.uuid4().hex + " Explain a cache." * 512,
-                         max_tokens=4, temperature=0)
-            def generate():
-                if not json.loads(http("/v1/completions", probe, 300))["usage"]["completion_tokens"]:
-                    raise RuntimeError("offload probe produced no completion")
-            generate()
-            wait([api], lambda: any(p.stat().st_size for p in disk.rglob("*.pt")), 120, "no KV on disk")
-            # Reset only the vLLM prefix cache, not LMCache. A repeated request by
-            # itself is not evidence of disk retrieval while prefix caching is on.
-            http("/reset_prefix_cache", {}, 60)
-            before = shared["external_hits"]() or 0
-            generate()
-            after = wait([api], lambda: (v if (v := shared["external_hits"]()) is not None and
-                                           v > before else None), 120, "no new external KV hits")
-            (report / "disk-reuse.json").write_text(json.dumps(dict(before=before, after=after)))
+            check_reuse(mp, api, report)
             work = Path(os.environ["RUNNER_TEMP"]) / "oc-infer"
             evaluate(str(cfg), "-m", "infer", "-w", str(work), "--max-num-workers", "1")
             roots = list(work.glob("*/predictions"))

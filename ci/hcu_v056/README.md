@@ -51,7 +51,7 @@ PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B 
 | Qwen3.5-0.8B TP1 / 35B-A3B TP2，MP | 单卡环境准备期间为 CI 让卡，未产生模型 JUnit；双卡未执行。两项均待验证。 |
 | DeepSeek-R1 INT8 TP16，MP | 未进行双机验证。 |
 
-### 0.5.6 Weekly：DeepSeek 八卡 LocalDisk 精度
+### 0.5.6 Weekly：DeepSeek 八卡 MP CPU 缓存精度
 
 向 `v0.5.6_dev` 的非草稿、打开的 PR 加 **`runci`** 才运行普通 PR 检查。
 完整 Weekly（包括 DeepSeek）由默认分支 `main` 的 `schedule-hcu-v056.yml`
@@ -59,9 +59,12 @@ PR: Qwen3-8B TP2 in-process CPU 和 LocalDisk。Weekly: 相同两项、Qwen3-8B 
 `v0.5.6_dev` 已合入的 SHA；所有单测和模型测例测试同一版本。PR 打标签不会触发 Weekly。
 
 DeepSeek 使用单节点 TP8 的 R1-0528-Channel-INT8-w8a8，不是旧版 W4A8，
-也不是双节点 TP16。保留 vLLM prefix caching，使用 0.5.6 Dynamic connector
-和按 GPU 分片的 LocalDisk。验证磁盘确实写入，清掉 vLLM 自身的 prefix cache，
-关闭 LMCache CPU 热缓存后重发请求，要求外部命中计数增加。结束时沿用补丁卸载流程。
+也不是双节点 TP16。使用 LMCacheMPConnector 和同一 pod 内的 MP 服务（20 GiB CPU L1，
+LRU），FLASHMLA + fp8_e4m3，关闭 vLLM 原生 prefix caching。同一输入请求两次；
+要求两次都生成 token，且第二次外部命中计数增加，记录到 mp-reuse.json。
+本项不验证 LocalDisk；Qwen 的磁盘用例不变。nmz2 实测为 4096 上下文、单序列；
+正式 Weekly 保留 131072 上下文、16384 batched tokens、64 序列，支持原有长提示词。
+结束时沿用补丁卸载流程。
 
 独立的 CPU 环境运行 OpenCompass 0.5.5；不更换 HCU 镜像里的 vLLM 或 PyTorch。
 评测环境和断网评分镜像固定存放在 `/ci_public/lmcache-v056-offline/oc-0.5.5-r1/`。
