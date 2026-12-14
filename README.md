@@ -2,8 +2,8 @@ This repository is based on the following fixed upstream baseline:<br>
 
  • Upstream project: LMCache<br>
  • Upstream repository: GitHub - https://github.com/LMCache/LMCache.git: LMCache is a KV cache management layer for LLM inference.<br>
- • Upstream tag: v0.5.6<br>
- • Upstream commit: 3e11e10812b448142c6cdb177a3058652bd826fa<br>
+ • Upstream tag: v0.5.1<br>
+ • Upstream commit: 979719d7acb9519fce692aad27ce9b7b579a34ed<br>
  • Upstream license: Apache-2.0<br>
 
 HCU adaptations, modifications, and original contributions by Hygon Information Technology Co., Ltd. are licensed under the Apache License, Version 2.0.
@@ -21,57 +21,76 @@ Please ensure your environment matches the versions below.
 
 | LMCache-hcu | LMCache | vLLM Version |
 | :--- | :--- | :--- |
-| **v0.5.6** | **v0.5.6** | **v0.28.1** |
-
-For the `v0.5.6_dev` pull request checks, K8s runner label, required image,
-and first-run instructions, see [HCU PR CI](ci/hcu_v056/README.md).
+| **v0.5.1** | **v0.5.1** | **v0.21.0** |
 
 ## Design
 
-There are two patch layers:
-
-1. Runtime monkey patches in `lmcache_hcu/__init__.py`
+Runtime patches are implemented in `lmcache_hcu/__init__.py`.
    - Triggered by `import lmcache_hcu`.
-
-2. Source injection patches in `lmcache_hcu/integration/patch/`
-   - Modeled after `LMCache-das/lmcache_hcu/integration/patch`.
-   - Keeps source modifications intentionally tiny: inject `import lmcache_hcu` at stable trigger points.
+   - Overrides selected `lmcache.c_ops` interfaces with HCU implementations.
+   - Supports asymmetric KV cache layouts and memory transfer kernels.
+   - Patches the in-process GPU connector and MP GPU cache context.
+   - Adds Classic Flash Attention subpaged KV cache compatibility.
+   - Patches vLLM KV cache grouping and MP worker adapter compatibility.
+   - Automatically activates runtime patches when running `lmcache server`.
 
 ## Important Files
 
 ```text
-LMCache-das/
-├── lmcache_hcu/
-│   ├── __init__.py
-│   ├── _version.py
-│   └── integration/
-│       ├── __init__.py
-│       └── patch/
-│           ├── __init__.py
-│           ├── base_patcher.py
-│           ├── apply_patch.py
-│           └── lmcache/
-│               └── __init__.py
-├── tests/
-│   ├── __init__.py
-│   ├── bootstrap.py
-│   ├── conftest.py
-│   ├── pytest.ini
-│   └── lmcache_hcu/
-│       ├── __init__.py
-│       └── v1/
-│           ├── __init__.py
-│           ├── test_cache_engine.py
-│           └── storage_backend/
-│               ├── __init__.py
-│               ├── test_local_cpu_backend.py
-│               └── test_local_disk_backend_upstream.py
-├── LICENSE
-├── MANIFEST.in
-├── THIRD_PARTY_NOTICES.md
-├── pyproject.toml
-├── README.md
-└── setup.py
+lmcache_hcu/
+  |-- csrc/
+  |   |-- pybind_hip.cpp
+  |   |-- mem_kernels.cu
+  |   |-- mem_kernels.cuh
+  |   |-- mp_mem_kernels.cu
+  |   |-- mp_mem_kernels.cuh
+  |   |-- engine_kv_format.h
+  |   `-- kv_transfer_types.h
+  |-- lmcache_hcu/
+  |   |-- integration/
+  |   |   |-- server/
+  |   |   |   |-- lmcache_hcu_server.pth
+  |   |   |   `-- lmcache_hcu_server_bootstrap.py
+  |   |   |-- vllm/
+  |   |   |   |-- __init__.py
+  |   |   |   |-- kv_cache_group_edits.py
+  |   |   |   |-- kv_cache_group_patch.py
+  |   |   |   |-- kv_cache_groups.py
+  |   |   |   |-- lmcache_hcu_connector_v1.py
+  |   |   |   `-- mp_worker_adapter_patch.py
+  |   |   `-- __init__.py
+  |   |-- v1/
+  |   |   |-- gpu_connector/
+  |   |   |   |-- kv_format/
+  |   |   |   |   |-- specs/
+  |   |   |   |   |   |-- __init__.py
+  |   |   |   |   |   `-- hcu_asymmetric.py
+  |   |   |   |   |-- __init__.py
+  |   |   |   |   |-- hcu_asymmetric.py
+  |   |   |   |   `-- layout_patch.py
+  |   |   |   |-- __init__.py
+  |   |   |   `-- gpu_connector_patch.py
+  |   |   |-- platform/
+  |   |   |   |-- cuda/
+  |   |   |   |   |-- __init__.py
+  |   |   |   |   `-- cache_context_patch.py
+  |   |   |   `-- __init__.py
+  |   |   `-- __init__.py
+  |   |-- __init__.py
+  |   |-- _version.py
+  |   `-- c_ops.py
+  |-- examples/
+  |   |-- config/
+  |   |   |-- 00_other_settings.yaml
+  |   |   |-- 01_offload_to_CPU.yaml
+  |   |   `-- 02_offload_to_local_disk.yaml
+  |   `-- README.md
+  |-- LICENSE
+  |-- MANIFEST.in
+  |-- THIRD_PARTY_NOTICES.md
+  |-- pyproject.toml
+  |-- README.md
+  `-- setup.py
 ```
 
 ## Build
@@ -81,12 +100,10 @@ Typical editable install on a HCU/ROCm/DTK machine:
 first install the baseline LMCache:
 
 ```bash
-git clone -b v0.5.6 https://github.com/LMCache/LMCache.git
+git clone -b v0.5.1 https://github.com/LMCache/LMCache.git
 cd LMCache
 PYTORCH_ROCM_ARCH="{your_rocm_arch}" \
 TORCH_DONT_CHECK_COMPILER_ABI=1 \
-HIPCC_COMPILE_FLAGS_APPEND="-DLMCACHE_DISABLE_STREAMING_IO=1" \
-HIPCC_VERBOSE=1 \
 CXX=hipcc \
 BUILD_WITH_HIP=1 \
 python3 -m pip install -e . --no-build-isolation
@@ -99,8 +116,6 @@ PYTORCH_ROCM_ARCH="{your_rocm_arch}" \
 TORCH_DONT_CHECK_COMPILER_ABI=1 \
 CXX=hipcc \
 BUILD_WITH_HIP=1 \
-# Optional:
-HCU_ARCH=gfx906  # Platform-specific value; use rocminfo | grep -i "name:" to query it. gfx906 is only an example.
 python3 -m pip install --no-build-isolation -e .
 ```
 
@@ -137,8 +152,6 @@ vllm serve /models/Qwen/Qwen3-8B \
 pip uninstall lmcache-hcu
 ```
 
-Note: Uninstalling LMCache-HCU does not automatically revert source patches applied to upstream LMCache.
-
 ## Upgrade
 
 Upgrade by uninstalling the old LMCache-HCU package first, then installing the new version.
@@ -155,8 +168,6 @@ PYTORCH_ROCM_ARCH="{your_rocm_arch}" \
 TORCH_DONT_CHECK_COMPILER_ABI=1 \
 CXX=hipcc \
 BUILD_WITH_HIP=1 \
-# Optional:
-HCU_ARCH=gfx906  # Platform-specific value; use rocminfo | grep -i "name:" to query it. gfx906 is only an example.
 python3 -m pip install --no-build-isolation -e .
 ```
 

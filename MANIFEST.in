@@ -2,4 +2,8 @@ include README.md
 include LICENSE
 include THIRD_PARTY_NOTICES.md
 include pyproject.toml
+
+recursive-include csrc *.cpp *.cu *.cuh *.h
 recursive-include lmcache_hcu *.py
+include lmcache_hcu/integration/server/lmcache_hcu_server.pth
+include lmcache_hcu/integration/server/lmcache_hcu_server_bootstrap.py

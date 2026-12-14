@@ -1,0 +1,8 @@
+# Number of tokens per KV cache chunk.
+chunk_size: 256
+
+# Enable CPU memory backend.
+local_cpu: true
+
+# CPU cache capacity in GiB.
+max_local_cpu_size: 32

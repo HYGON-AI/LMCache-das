@@ -3,8 +3,8 @@
 ## LMCache
 
 - Source: https://github.com/LMCache/LMCache
-- Upstream version: v0.5.6
-- Fixed source commit: 3e11e10812b448142c6cdb177a3058652bd826fa
+- Upstream version: v0.5.1
+- Fixed source commit: 979719d7acb9519fce692aad27ce9b7b579a34ed
 - License: Apache License, Version 2.0
 - Original copyright: Copyright 2024-2025 LMCache Authors.
 - Hygon modifications: HCU platform adaptations, build scripts, performance optimizations, and documentation updates.
@@ -20,6 +20,6 @@
 
 ## PyTorch
 - Source: https://github.com/pytorch/pytorch
-- Version: 2.11.0
+- Version: 2.10.0
 - License: BSD-style license
 - Usage: Build-time dependency for C++/HIP extension compilation and hipify support.

@@ -1,0 +1,1 @@
+import lmcache_hcu_server_bootstrap; lmcache_hcu_server_bootstrap.install()

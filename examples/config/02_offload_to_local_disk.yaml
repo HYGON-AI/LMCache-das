@@ -1,0 +1,13 @@
+# Number of tokens per KV cache chunk.
+chunk_size: 256
+
+# Enable CPU memory backend.
+local_cpu: true
+max_local_cpu_size: 32
+
+# Enable local disk backend.
+local_disk: "file:///tmp/lmcache_disk_cache"
+local_disk_path_sharding: by_gpu
+
+# Local disk cache capacity in GiB.
+max_local_disk_size: 5

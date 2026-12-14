@@ -20,15 +20,7 @@ logger = logging.getLogger(__name__)
 
 VERSION_TAG = lmcache_hcu.LMCACHE_UPSTREAM_TAG
 TEST_ALIAS = "lmcache_tests"
-LOCAL_UPSTREAM_SOURCE = os.path.abspath(
-    os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "..",
-        "LMCache_0.5.6_source",
-        "LMCache",
-    )
-)
+
 
 
 def _has_tests_package(path: str) -> bool:
@@ -47,9 +39,6 @@ def resolve_lmcache_path() -> str:
         installed_root = os.path.dirname(package_dir)
         if _has_tests_package(installed_root):
             return installed_root
-
-    if _has_tests_package(LOCAL_UPSTREAM_SOURCE):
-        return LOCAL_UPSTREAM_SOURCE
 
     if spec is None or spec.origin is None:
         raise ModuleNotFoundError("Cannot find installed package 'lmcache'.")

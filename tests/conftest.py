@@ -13,6 +13,9 @@ from .bootstrap import TEST_ALIAS, prepare_environment
 
 
 try:
+    import lmcache_hcu
+
+    lmcache_hcu.apply_vllm_patches()
     prepare_environment()
 except Exception as exc:
     pytest.exit(f"LMCache-HCU test bootstrap failed: {exc}", returncode=1)
