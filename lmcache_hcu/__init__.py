@@ -49,6 +49,12 @@ def _patch_gpu_cache_context() -> None:
     cache_context_patch.install()
 
 
+def _patch_local_disk_backend() -> None:
+    from lmcache_hcu.v1.storage_backend import local_disk_backend_patch
+
+    local_disk_backend_patch.install()
+
+
 def _patch_vllm_kv_cache_groups() -> None:
     from lmcache_hcu.integration.vllm import kv_cache_group_patch
 
@@ -88,6 +94,7 @@ def apply_runtime_patches() -> None:
         _patch_kv_format()
         _patch_gpu_connector()
         _patch_gpu_cache_context()
+        _patch_local_disk_backend()
 
         LMCACHE_HCU_PATCHED = True
 

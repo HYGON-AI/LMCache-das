@@ -75,6 +75,9 @@ lmcache_hcu/
   |   |   |   |   |-- __init__.py
   |   |   |   |   `-- cache_context_patch.py
   |   |   |   `-- __init__.py
+  |   |   |-- storage_backend/
+  |   |   |   |-- __init__.py
+  |   |   |   `-- local_disk_backend_patch.py
   |   |   `-- __init__.py
   |   |-- __init__.py
   |   |-- _build_info.py
