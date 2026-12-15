@@ -18,8 +18,8 @@ requires-python = ">=3.10,<3.14"
 dynamic = ["version"]
 
 
-[tool.setuptools.dynamic]
-version = {attr = "lmcache_hcu._version.__version__"}
+[project.scripts]
+lmcache-hcu-info = "lmcache_hcu.env:main"
 
 [tool.setuptools.packages.find]
 where = [""]

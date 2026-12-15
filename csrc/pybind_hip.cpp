@@ -12,6 +12,9 @@
 namespace py = pybind11;
 
 PYBIND11_MODULE(hcu_c_ops, m) {
+    // Native types are renamed by build-time macros in setup.py
+    // to avoid pybind11 registration conflicts with lmcache.c_ops.
+    // Python-facing type names remain unchanged.
   py::enum_<TransferDirection>(m, "TransferDirection")
       .value("H2D", TransferDirection::H2D)
       .value("D2H", TransferDirection::D2H)

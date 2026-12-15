@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Modified by Hygon Information Technology Co., Ltd., 2026.
 """Centralized edits to vLLM kv cache specs.
 
 This is needed to mask out attention-specific details while making sure that

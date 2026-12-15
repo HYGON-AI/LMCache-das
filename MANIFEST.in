@@ -7,3 +7,6 @@ recursive-include csrc *.cpp *.cu *.cuh *.h
 recursive-include lmcache_hcu *.py
 include lmcache_hcu/integration/server/lmcache_hcu_server.pth
 include lmcache_hcu/integration/server/lmcache_hcu_server_bootstrap.py
+
+# HIPIFY outputs are regenerated from original sources at build time.
+exclude csrc/*_hip.h csrc/*_hip.cuh csrc/pybind_hip_hip.cpp

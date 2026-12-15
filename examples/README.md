@@ -20,18 +20,16 @@ Then start vLLM:
 
 ```bash
 nohup vllm serve /model/Qwen3-8B \
-    --disable-log-requests \
-    --max-log-len 64 \
+    --served-model-name Qwen3-8B \
     --tensor-parallel-size 2 \
-    --port 10009 \
+    --pipeline-parallel-size 1 \
     --gpu-memory-utilization 0.85 \
     --attention-backend FLASH_ATTN \
+    --max-model-len 4096 \
     --no-enable-prefix-caching \
     --disable-cascade-attn \
     --kv-transfer-config '{"kv_connector":"LMCacheHcuConnectorV1Dynamic","kv_role":"kv_both", "kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_connector_v1"}' \
     --trust-remote-code \
-    --pipeline-parallel-size 1 \
-    --served-model-name "Qwen3-8B" \
     > vllm_running.log 2>&1 &
 ```
 
@@ -40,7 +38,7 @@ Notes:
 - `LMCACHE_CONFIG_FILE=lmcache_config.yaml` tells LMCache which configuration file to load.
 - `HIP_VISIBLE_DEVICES=1,2` selects the two HCU devices used by this example.
 - `--tensor-parallel-size 2` should match the number of visible devices.
-- `--kv-transfer-config` enables the LMCache connector for both prefill and decode roles.
+- `--kv-transfer-config` enables the LMCache connector for both KV cache storage and retrieval.
 - Adjust the model path, port, device list, and memory settings for your environment.
 
 ## Example `lmcache_config.yaml`

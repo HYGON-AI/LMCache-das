@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Modified by Hygon Information Technology Co., Ltd., 2026.
 
 #pragma once
 
@@ -53,6 +54,10 @@ void reshape_and_cache_back_flash(torch::Tensor& key_value,
                                   torch::Tensor& slot_mapping,
                                   const int layer_idx);
 
+// Multi-layer KV transfer for HCU asymmetric paged KV caches.
+// Key layout:   [NB, NH, BS, HS]
+// Value layout: [NB, NH, HS, BS]
+// LMCache buffer layout: [2, NL, num_tokens, NH * HS].
 void multi_layer_kv_transfer_asymmetric(
     torch::Tensor& key_value,
     const torch::Tensor& key_cache_ptrs,
@@ -64,5 +69,4 @@ void multi_layer_kv_transfer_asymmetric(
     const int block_size,
     const int64_t num_blocks,
     const TransferDirection direction,
-    const int skip_prefix_n_tokens = 0
-);
+    const int skip_prefix_n_tokens = 0);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Modified by Hygon Information Technology Co., Ltd., 2026.
 
 #pragma once
 
@@ -101,7 +102,15 @@ enum class EngineKVFormat : int {
   Currently only reached via the host gather/scatter path, not the device
   transfer kernels.
   */
+
   HCU_ASYMMETRIC = 11,
+  /*
+  used by:
+  - vLLM HCU Custom Flash Attention
+  separate K/V tensors per layer:
+  K: [NB, NH, BS, HS]
+  V: [NB, NH, HS, BS]
+  */
 };
 
 // __host__ __device__ under CUDA/HIP so the kernels can call these; the guard
@@ -126,7 +135,7 @@ LMC_KV_FORMAT_HD constexpr bool is_kv_list(EngineKVFormat f) {
          f == EngineKVFormat::TWO_X_NL_X_NB_BS_NH_HS;
 }
 
-// One list entry per layer: kv_caches[layer_idx] is that layer's tensor.
+// One list entry per layer: a tensor or an HCU asymmetric K/V tensor pair.
 LMC_KV_FORMAT_HD constexpr bool is_layer_list(EngineKVFormat f) {
   return f == EngineKVFormat::NL_X_TWO_NB_BS_NH_HS ||
          f == EngineKVFormat::NL_X_NB_TWO_BS_NH_HS ||

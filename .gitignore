@@ -12,6 +12,13 @@ dist/
 *.o
 *.a
 
+# Generated HIPIFY sources and build metadata
+/csrc/*.hip
+/csrc/*_hip.h
+/csrc/*_hip.cuh
+/csrc/pybind_hip_hip.cpp
+/lmcache_hcu/_build_info.py
+
 # IDE
 .idea/
 .vscode/

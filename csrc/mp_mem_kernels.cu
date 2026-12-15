@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Modified by Hygon Information Technology Co., Ltd., 2026.
 
 #include "mp_mem_kernels.cuh"
 
@@ -206,6 +207,11 @@ __device__ void multi_layer_block_transfer_single_block(
     paged_buffer_layer_ptr = (ScalarType*)paged_buffer_ptrs[layer_idx];
   }
 
+  // HCU asymmetric layout:
+  // K: [NB, NH, BS, HS]
+  // V: [NB, NH, HS, BS]
+  // LMCache: [2, NL, T, NH * HS]
+  // Copy raw 16-bit values because V is strided along HS.
   if constexpr (format == EngineKVFormat::HCU_ASYMMETRIC) {
     static_assert(std::is_same_v<ScalarType, uint16_t>,
                   "HCU asymmetric KV requires 16-bit copies");

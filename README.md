@@ -77,7 +77,9 @@ lmcache_hcu/
   |   |   |   `-- __init__.py
   |   |   `-- __init__.py
   |   |-- __init__.py
+  |   |-- _build_info.py
   |   |-- _version.py
+  |   |-- env.py
   |   `-- c_ops.py
   |-- examples/
   |   |-- config/
@@ -122,6 +124,8 @@ python3 -m pip install --no-build-isolation -e .
 
 ## Usage
 
+### Multi-process (MP) Mode
+
 We use the upstream LMCacheMPConnector to integrate LMCache with vLLM in multi-process (MP) mode.
 
 Example usage of LMCache MP Server with vLLM:
@@ -129,6 +133,8 @@ Example usage of LMCache MP Server with vLLM:
 1. Start LMCache MP Server
 
 ```bash
+export PYTHONHASHSEED=0
+
 lmcache server \
   --host 127.0.0.1 \
   --port 5555 \
@@ -139,12 +145,19 @@ lmcache server \
 2. Start vLLM with LMCache MP Connector
 
 ```bash
+export PYTHONHASHSEED=0
+
 vllm serve /models/Qwen/Qwen3-8B \
   --tensor-parallel-size 8 \
   --port 20013 \
   --trust-remote-code \
   --kv-transfer-config '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
 ```
+
+### In-process Mode
+
+See [examples/README.md](examples/README.md) for the
+in-process connector usage and configuration examples.
 
 ## Uninstall
 

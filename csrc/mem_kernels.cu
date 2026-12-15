@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Modified by Hygon Information Technology Co., Ltd., 2026.
 
 #include <torch/all.h>
 #include <c10/cuda/CUDAGuard.h>
@@ -1119,6 +1120,7 @@ __device__ __forceinline__ int64_t page_buffer_offset_asymmetric(
   return base + dim * block_size + token;
 }
 
+// Copy FP16/BF16 KV data as raw 16-bit values without numerical conversion.
 template <bool D2H>
 __global__ void load_and_reshape_multi_layer_kernel_asymmetric(
     uint16_t* __restrict__ buffer,
@@ -1184,8 +1186,7 @@ void multi_layer_kv_transfer_asymmetric(
     const int block_size,
     const int64_t num_blocks,
     const TransferDirection direction,
-    const int skip_prefix_n_tokens
-) {
+    const int skip_prefix_n_tokens) {
   TORCH_CHECK(
       key_value.scalar_type() == at::kHalf ||
       key_value.scalar_type() == at::kBFloat16,
