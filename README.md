@@ -107,6 +107,8 @@ first install the baseline LMCache:
 ```bash
 git clone -b v0.5.1 https://github.com/LMCache/LMCache.git
 cd LMCache
+# On DTK 26.04, apply once to exclude CUDA PTX from the HIP build.
+git apply /path/to/lmcache-das/patches/lmcache-v0.5.1-hip.patch
 PYTORCH_ROCM_ARCH="{your_rocm_arch}" \
 TORCH_DONT_CHECK_COMPILER_ABI=1 \
 CXX=hipcc \

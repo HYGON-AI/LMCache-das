@@ -1,0 +1,14 @@
+diff --git a/csrc/mp_mem_kernels.cu b/csrc/mp_mem_kernels.cu
+index ebe3d75..dae1151 100644
+--- a/csrc/mp_mem_kernels.cu
++++ b/csrc/mp_mem_kernels.cu
+@@ -129,3 +129,3 @@ __device__ inline size_t calculate_lmcache_local_offset(
+ __device__ inline uint4 ld_cs(const uint4* addr) {
+-#ifdef __CUDA_ARCH__
++#if defined(__CUDA_ARCH__) && !defined(__HIP_PLATFORM_AMD__)
+   uint4 val;
+@@ -141,3 +141,3 @@ __device__ inline uint4 ld_cs(const uint4* addr) {
+ __device__ inline void st_cs(uint4* addr, uint4 val) {
+-#ifdef __CUDA_ARCH__
++#if defined(__CUDA_ARCH__) && !defined(__HIP_PLATFORM_AMD__)
+   asm volatile("st.global.cs.v4.u32 [%0], {%1, %2, %3, %4};"
