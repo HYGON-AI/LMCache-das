@@ -129,6 +129,9 @@ python3 -m pip install --no-build-isolation -e .
 
 ## Usage
 
+See the [LMCache v0.5.1 test cases](docs/LMCache-v0.5.1-test-cases.md) for HCU launch
+configurations for Qwen3-8B, DeepSeek-R1, GLM-5.1, and GLM-5.2 with vLLM 0.21.0.
+
 ### Multi-process (MP) Mode
 
 We use the upstream LMCacheMPConnector to integrate LMCache with vLLM in multi-process (MP) mode.
