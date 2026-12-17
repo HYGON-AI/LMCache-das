@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Activate HCU runtime patches for LMCache MP mode."""
+"""Activate HCU runtime patches for the LMCache MP server."""
 
 import logging
 import os
@@ -36,37 +36,6 @@ class _BootstrapLoader:
             logging.getLogger("lmcache").info(
                 "LMCache-HCU server runtime patches activated"
             )
-
-
-class _MPLoader(_BootstrapLoader):
-    """Activate vLLM patches before importing the MP connector."""
-
-    def exec_module(self, module):
-        sys.meta_path.remove(self.finder)
-
-        module.__loader__ = self.loader
-        module.__spec__.loader = self.loader
-
-        import lmcache_hcu
-
-        lmcache_hcu.apply_vllm_patches()
-
-        import torch
-
-        if (
-            torch.version.hip is not None
-            and not lmcache_hcu.LMCACHE_HCU_VLLM_PATCHED
-        ):
-            raise RuntimeError(
-                "HCU MP runtime patches are not initialized"
-            )
-
-        if lmcache_hcu.LMCACHE_HCU_VLLM_PATCHED:
-            logging.getLogger("lmcache").info(
-                "LMCache-HCU MP connector runtime patches activated"
-            )
-
-        self.loader.exec_module(module)
 
 
 class _BootstrapFinder:
@@ -124,13 +93,7 @@ def _register(fullname, loader_cls):
 
 
 def install():
-    """Register lazy MP server and connector import handlers."""
-
-    _register(
-        "lmcache.integration.vllm.lmcache_mp_connector",
-        _MPLoader,
-    )
-
+    """Install the import hook only for the upstream lmcache server CLI."""
     if (
         sys.argv
         and os.path.basename(sys.argv[0]) == "lmcache"

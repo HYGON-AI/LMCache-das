@@ -11,6 +11,9 @@ import torch
 
 from vllm.v1.kv_cache_interface import FullAttentionSpec
 
+from lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector import (
+    LMCacheHcuMPConnector,
+)
 from lmcache.integration.vllm import (
     lmcache_mp_connector as connector_module,
     vllm_multi_process_adapter as adapter,
@@ -165,7 +168,7 @@ def test_general_mp_registration(
     )
 
     # Use the actual general MP connector entry point.
-    connector_module.LMCacheMPConnector.register_kv_caches(
+    LMCacheHcuMPConnector.register_kv_caches(
         connector,
         caches,
     )

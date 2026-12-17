@@ -78,7 +78,7 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheConnectorV1Dynamic","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_connector_v1"}' \
+    '{"kv_connector":"LMCacheHcuConnectorV1Dynamic","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_connector_v1"}' \
     --port 8000 \
     2>&1 | tee "qwen3_inprocess_cpu.log"
 ```
@@ -129,7 +129,7 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheConnectorV1Dynamic","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_connector_v1"}' \
+    '{"kv_connector":"LMCacheHcuConnectorV1Dynamic","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_connector_v1"}' \
     --port 8000 \
     2>&1 | tee "qwen3_inprocess_disk.log"
 ```
@@ -194,7 +194,7 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
     2>&1 | tee "qwen3_mp_classic_cpu_vllm.log"
 ```
@@ -270,12 +270,12 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
     2>&1 | tee "qwen3_mp_classic_disk_vllm.log"
 ```
 
-#### Custom TP2 + CPU Backend
+#### Custom + CPU Backend
 
 **1. Start the LMCache MP server with two visible GPUs**
 
@@ -298,7 +298,7 @@ lmcache server \
     --l1-size-gb 32 \
     --eviction-policy LRU \
     --chunk-size 256 \
-    2>&1 | tee "qwen3_mp_custom_cpu_tp2_server.log"
+    2>&1 | tee "qwen3_mp_custom_cpu_server.log"
 ```
 
 **2. Start vLLM**
@@ -333,17 +333,17 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
-    2>&1 | tee "qwen3_mp_custom_cpu_tp2_vllm.log"
+    2>&1 | tee "qwen3_mp_custom_cpu_vllm.log"
 ```
 
-#### Custom TP2 + CPU + Disk Backend
+#### Custom + CPU + Disk Backend
 
-**1. Start the LMCache MP server with two visible GPUs**
+**1. Start the LMCache MP server with two visible GPU**
 
 ```bash
-DISK="/tmp/lmcache_qwen3_asym_tp2_general_fs"
+DISK="/tmp/lmcache_qwen3_asym_general_fs"
 
 mkdir -p "$DISK"
 
@@ -364,12 +364,12 @@ lmcache server \
     --eviction-policy LRU \
     --chunk-size 256 \
     --l2-adapter "{\"type\":\"fs\",\"base_path\":\"$DISK\"}" \
-    2>&1 | tee "qwen3_mp_custom_disk_tp2_server.log"
+    2>&1 | tee "qwen3_mp_custom_disk_server.log"
 ```
 
 **2. Start vLLM**
 
-In terminal 2, reuse the model settings from **Qwen3-8B Custom TP2 + CPU Backend**.
+In terminal 2, reuse the model settings from **Qwen3-8B Custom + CPU Backend**.
 
 ```bash
 MODEL=/models/Qwen3-8B
@@ -398,9 +398,9 @@ vllm serve "$MODEL" \
     --disable-cascade-attn \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
-    2>&1 | tee "qwen3_mp_custom_disk_tp2_vllm.log"
+    2>&1 | tee "qwen3_mp_custom_disk_vllm.log"
 ```
 
 ## DeepSeek-R1-0528-Channel-INT8-w8a8
@@ -498,7 +498,7 @@ vllm serve "$MODEL" \
     --reasoning-parser deepseek_r1 \
     --seed 0 \
     --kv-transfer-config \
-    "{\"kv_connector\":\"LMCacheMPConnector\",\"kv_role\":\"kv_both\",\"kv_connector_module_path\":\"lmcache.integration.vllm.lmcache_mp_connector\",\"kv_connector_extra_config\":{\"lmcache.mp.server_urls\":\"tcp://${MASTER_IP}:15555,tcp://${WORKER_IP}:15555\"}}" \
+    "{\"kv_connector\":\"LMCacheHcuMPConnector\",\"kv_role\":\"kv_both\",\"kv_connector_module_path\":\"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector\",\"kv_connector_extra_config\":{\"lmcache.mp.server_urls\":\"tcp://${MASTER_IP}:15555,tcp://${WORKER_IP}:15555\"}}" \
     --port 8000 \
     2>&1 | tee "deepseek_bf16_mp_cpu_vllm_rank${NODE_RANK}.log"
 ```
@@ -603,7 +603,7 @@ vllm serve "$MODEL" \
     --reasoning-parser deepseek_r1 \
     --seed 0 \
     --kv-transfer-config \
-    "{\"kv_connector\":\"LMCacheMPConnector\",\"kv_role\":\"kv_both\",\"kv_connector_module_path\":\"lmcache.integration.vllm.lmcache_mp_connector\",\"kv_connector_extra_config\":{\"lmcache.mp.server_urls\":\"tcp://${MASTER_IP}:15555,tcp://${WORKER_IP}:15555\"}}" \
+    "{\"kv_connector\":\"LMCacheHcuMPConnector\",\"kv_role\":\"kv_both\",\"kv_connector_module_path\":\"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector\",\"kv_connector_extra_config\":{\"lmcache.mp.server_urls\":\"tcp://${MASTER_IP}:15555,tcp://${WORKER_IP}:15555\"}}" \
     --port 8000 \
     2>&1 | tee "deepseek_bf16_mp_disk_vllm_rank${NODE_RANK}.log"
 ```
@@ -672,7 +672,7 @@ vllm serve "$MODEL" \
     --enforce-eager \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
     2>&1 | tee "glm51_int4_mp_cpu_vllm.log"
 ```
@@ -750,7 +750,7 @@ vllm serve "$MODEL" \
     --enforce-eager \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --port 8000 \
     2>&1 | tee "glm51_int4_mp_disk_vllm.log"
 ```
@@ -953,7 +953,7 @@ vllm serve "$MODEL" \
     --enforce-eager \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --moe-backend aiter --host 127.0.0.1 --port 18552 \
     2>&1 | tee "glm52_int4_mp_cpu_vllm.log"
 ```
@@ -1024,7 +1024,7 @@ vllm serve "$MODEL" \
     --enforce-eager \
     --seed 0 \
     --kv-transfer-config \
-    '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
+    '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":6556}}' \
     --moe-backend aiter --host 127.0.0.1 --port 18552 \
     2>&1 | tee "glm52_int4_mp_disk_vllm.log"
 ```

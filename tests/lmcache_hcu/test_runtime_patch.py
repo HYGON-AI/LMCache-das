@@ -3,6 +3,8 @@
 
 """Tests for LMCache-HCU runtime patch activation."""
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -171,3 +173,45 @@ def test_mp_layout_hints_roundtrip():
         decoded = msgspec_decode(encoded, cls=LayoutHints)
 
         assert decoded == hints
+
+
+def test_server_bootstrap_only_registers_for_server(monkeypatch):
+    from lmcache_hcu.integration.server import lmcache_hcu_server_bootstrap as bootstrap
+
+    calls = []
+    monkeypatch.setattr(bootstrap, "_register", lambda name, loader: calls.append(name))
+    for argv in (["vllm", "serve"], ["lmcache", "bench"], ["lmcache", "server"]):
+        monkeypatch.setattr(sys, "argv", argv)
+        bootstrap.install()
+    assert calls == ["lmcache"]
+
+
+def test_explicit_mp_entry_point():
+    # conftest installs vLLM patches, so check import order in a fresh process.
+    if torch.version.hip is None:
+        pytest.skip("HIP required")
+    pytest.importorskip("vllm")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            '''
+import sys
+
+target = "lmcache.integration.vllm.lmcache_mp_connector"
+assert target not in sys.modules
+assert not any(getattr(f, "fullname", None) == target for f in sys.meta_path)
+
+from lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector import LMCacheHcuMPConnector
+import lmcache_hcu
+from lmcache_hcu.integration.vllm.kv_cache_groups import create_engine_group_infos_from_vllm
+
+upstream = sys.modules[target]
+assert issubclass(LMCacheHcuMPConnector, upstream.LMCacheMPConnector)
+assert lmcache_hcu.LMCACHE_HCU_VLLM_PATCHED
+assert upstream.create_engine_group_infos_from_vllm is create_engine_group_infos_from_vllm
+''',
+        ],
+        check=True,
+        timeout=180,
+    )

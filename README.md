@@ -57,6 +57,7 @@ lmcache_hcu/
   |   |   |   |-- kv_cache_group_patch.py
   |   |   |   |-- kv_cache_groups.py
   |   |   |   |-- lmcache_hcu_connector_v1.py
+  |   |   |   |-- lmcache_hcu_mp_connector.py
   |   |   |   `-- mp_worker_adapter_patch.py
   |   |   `-- __init__.py
   |   |-- v1/
@@ -134,7 +135,10 @@ configurations for Qwen3-8B, DeepSeek-R1, GLM-5.1, and GLM-5.2 with vLLM 0.21.0.
 
 ### Multi-process (MP) Mode
 
-We use the upstream LMCacheMPConnector to integrate LMCache with vLLM in multi-process (MP) mode.
+Use `LMCacheHcuMPConnector` on the vLLM side for both scheduler and worker roles.
+It installs HCU patches before importing the upstream MP connector. If upgrading,
+replace both the connector name and module path in existing vLLM commands.
+The `lmcache server` command still loads its patches automatically.
 
 Example usage of LMCache MP Server with vLLM:
 
@@ -159,7 +163,7 @@ vllm serve /models/Qwen/Qwen3-8B \
   --tensor-parallel-size 8 \
   --port 20013 \
   --trust-remote-code \
-  --kv-transfer-config '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache.integration.vllm.lmcache_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+  --kv-transfer-config '{"kv_connector":"LMCacheHcuMPConnector","kv_role":"kv_both","kv_connector_module_path":"lmcache_hcu.integration.vllm.lmcache_hcu_mp_connector","kv_connector_extra_config":{"lmcache.mp.host":"tcp://127.0.0.1","lmcache.mp.port":5555}}'
 ```
 
 ### In-process Mode
