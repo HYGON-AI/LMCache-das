@@ -62,7 +62,7 @@ max_local_cpu_size: 32
 ```bash
 MODEL=/models/Qwen3-8B
 
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 export PYTHONHASHSEED=0
 export VLLM_HCU_USE_CUSTOM_FLASH_ATTN=1
 export LMCACHE_CONFIG_FILE="$PWD/lmcache_cpu.yaml"
@@ -71,8 +71,7 @@ set -o pipefail
 
 vllm serve "$MODEL" \
     --served-model-name Qwen3-8B \
-    --tensor-parallel-size 2 \
-    --pipeline-parallel-size 1 \
+    --tensor-parallel-size 1 \
     --gpu-memory-utilization 0.85 \
     --max-model-len 4096 \
     --no-enable-prefix-caching \
@@ -113,7 +112,7 @@ For multi-GPU in-process CPU + Disk tests, LMCache v0.5.1 can use separate disks
 ```bash
 MODEL=/models/Qwen3-8B
 
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 export PYTHONHASHSEED=0
 export VLLM_HCU_USE_CUSTOM_FLASH_ATTN=1
 export LMCACHE_CONFIG_FILE="$PWD/lmcache_localdisk.yaml"
@@ -122,7 +121,7 @@ set -o pipefail
 
 vllm serve "$MODEL" \
     --served-model-name Qwen3-8B \
-    --tensor-parallel-size 2 \
+    --tensor-parallel-size 1 \
     --pipeline-parallel-size 1 \
     --gpu-memory-utilization 0.85 \
     --max-model-len 4096 \
@@ -284,7 +283,7 @@ Terminal 1
 
 ```bash
 export PYTHONHASHSEED=0
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 
 unset LMCACHE_CONFIG_FILE
 
@@ -309,7 +308,7 @@ Terminal 2
 ```bash
 MODEL=/models/Qwen3-8B
 
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 export PYTHONHASHSEED=0
 
 export VLLM_HCU_USE_CUSTOM_FLASH_ATTN=1
@@ -325,7 +324,7 @@ set -o pipefail
 
 vllm serve "$MODEL" \
     --served-model-name Qwen3-8B \
-    --tensor-parallel-size 2 \
+    --tensor-parallel-size 1 \
     --attention-backend FLASH_ATTN \
     --gpu-memory-utilization 0.85 \
     --max-model-len 4096 \
@@ -349,7 +348,7 @@ DISK="/tmp/lmcache_qwen3_asym_tp2_general_fs"
 mkdir -p "$DISK"
 
 export PYTHONHASHSEED=0
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 
 unset LMCACHE_CONFIG_FILE
 
@@ -375,7 +374,7 @@ In terminal 2, reuse the model settings from **Qwen3-8B Custom TP2 + CPU Backend
 ```bash
 MODEL=/models/Qwen3-8B
 
-export HIP_VISIBLE_DEVICES=0,1
+export HIP_VISIBLE_DEVICES=0
 export PYTHONHASHSEED=0
 export VLLM_HCU_USE_CUSTOM_FLASH_ATTN=1
 
@@ -390,7 +389,7 @@ set -o pipefail
 
 vllm serve "$MODEL" \
     --served-model-name Qwen3-8B \
-    --tensor-parallel-size 2 \
+    --tensor-parallel-size 1 \
     --attention-backend FLASH_ATTN \
     --gpu-memory-utilization 0.85 \
     --max-model-len 4096 \
